@@ -217,6 +217,7 @@ export function initializeSyncDatabase(db: Db): void {
 
   runTriggerRefreshMigration(db, 7, "customer_account_adjustments");
   runTriggerRefreshMigration(db, 8, "stock_products_soft_delete");
+  runTriggerRefreshMigration(db, 9, "report_expenses_supplier");
 
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_outbox_entity_version
     ON sync_outbox(entity_type,entity_public_id,source_version,operation)`);

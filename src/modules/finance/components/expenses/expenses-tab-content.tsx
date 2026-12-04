@@ -10,10 +10,12 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
-import { useReportExpenses } from "../../hooks/use-expenses";
+import { useExpenseSummary, useReportExpenses } from "../../hooks/use-expenses";
 import { useMonthlyReport } from "../../hooks/use-reports";
 import { EXPENSE_CATEGORIES } from "../../types";
+import type { AddExpensePayload } from "../../types";
 import AddExpenseModal from "./add-expense-modal";
+import ExpenseSummaryPanel from "./expense-summary";
 import {
     IconCirclePlus,
     IconTrash,
@@ -54,21 +56,18 @@ function getCategoryColor(category: string): string {
 export default function ExpensesTabContent({ month, year }: ExpensesTabContentProps) {
     const [showModal, setShowModal] = useState(false);
     const { expenses, addExpense, deleteExpense } = useReportExpenses(month, year);
-    const { data: report, refetch: refetchReport } = useMonthlyReport(month, year);
+    const { refetch: refetchReport } = useMonthlyReport(month, year);
+    const { summary, refetch: refetchSummary } = useExpenseSummary(month, year);
 
-    const handleAddExpense = async (payload: {
-        amount: number;
-        category: string;
-        description?: string;
-        date: string;
-    }) => {
+    const handleAddExpense = async (payload: AddExpensePayload) => {
         try {
-            await addExpense(payload as any);
+            await addExpense(payload);
             toast.success("Gasto agregado correctamente");
             refetchReport();
+            refetchSummary();
             setShowModal(false);
-        } catch {
-            toast.error("Error al agregar gasto");
+        } catch (error: any) {
+            toast.error(error?.message || "Error al agregar gasto");
         }
     };
 
@@ -78,6 +77,7 @@ export default function ExpensesTabContent({ month, year }: ExpensesTabContentPr
             await deleteExpense(id);
             toast.success("Gasto eliminado");
             refetchReport();
+            refetchSummary();
         } catch {
             toast.error("Error al eliminar gasto");
         }
@@ -85,46 +85,7 @@ export default function ExpensesTabContent({ month, year }: ExpensesTabContentPr
 
     return (
         <div className="space-y-4">
-            {/* Category breakdown cards */}
-            {report?.expenses?.byCategory &&
-                report.expenses.byCategory.length > 0 && (
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                        {report.expenses.byCategory.map((cat) => {
-                            const info = getCategoryInfo(cat.category);
-                            const percentage =
-                                report.expenses.total > 0
-                                    ? ((cat.total / report.expenses.total) * 100).toFixed(0)
-                                    : "0";
-
-                            return (
-                                <Card
-                                    key={cat.category}
-                                    className="border-slate-800 bg-slate-900/50"
-                                >
-                                    <CardContent className="p-4">
-                                        <div className="flex items-center justify-between mb-2">
-                                            <span className="text-lg">{info.emoji}</span>
-                                            <span className="text-xs text-slate-500">
-                                                {percentage}%
-                                            </span>
-                                        </div>
-                                        <p className="text-xs text-slate-400 mb-1">{info.label}</p>
-                                        <p className="text-lg font-bold text-slate-200">
-                                            $
-                                            {cat.total.toLocaleString("es-AR", {
-                                                maximumFractionDigits: 0,
-                                            })}
-                                        </p>
-                                        <p className="text-xs text-slate-500 mt-1">
-                                            {cat.count}{" "}
-                                            {cat.count === 1 ? "registro" : "registros"}
-                                        </p>
-                                    </CardContent>
-                                </Card>
-                            );
-                        })}
-                    </div>
-                )}
+            <ExpenseSummaryPanel summary={summary} />
 
             {/* Expenses table */}
             <Card className="border-slate-800 bg-slate-950/50">
@@ -170,6 +131,7 @@ export default function ExpensesTabContent({ month, year }: ExpensesTabContentPr
                                     <TableRow className="border-slate-800 hover:bg-slate-900/50">
                                         <TableHead className="text-slate-300">Fecha</TableHead>
                                         <TableHead className="text-slate-300">Categoría</TableHead>
+                                        <TableHead className="text-slate-300">Proveedor</TableHead>
                                         <TableHead className="text-slate-300">
                                             Descripción
                                         </TableHead>
@@ -201,6 +163,9 @@ export default function ExpensesTabContent({ month, year }: ExpensesTabContentPr
                                                     >
                                                         {catInfo.emoji} {catInfo.label}
                                                     </Badge>
+                                                </TableCell>
+                                                <TableCell className="text-slate-300 text-sm">
+                                                    {expense.supplier_name || <span className="text-slate-600">—</span>}
                                                 </TableCell>
                                                 <TableCell className="text-slate-400 text-sm max-w-[200px] truncate">
                                                     {expense.description || "—"}

@@ -6,6 +6,7 @@ import MonthSelector from "./components/month-selector";
 import ReportsTabContent from "./components/reports/reports-tab-content";
 import ExpensesTabContent from "./components/expenses/expenses-tab-content";
 import ServicesTabContent from "./components/services/services-tab-content";
+import SuppliersTab from "@/modules/cost-engine/components/suppliers-tab";
 import { useMonthlyReport } from "./hooks/use-reports";
 import { useInstallmentSummary, useServiceSummary } from "./hooks/use-services";
 
@@ -52,7 +53,7 @@ function FinancePage() {
 
             {/* Tabs */}
             <Tabs defaultValue="reports" className="w-full">
-                <TabsList className="grid w-full grid-cols-3">
+                <TabsList className="grid w-full grid-cols-4">
                     <TabsTrigger value="reports">Reportes</TabsTrigger>
                     <TabsTrigger value="expenses">Gastos</TabsTrigger>
                     <TabsTrigger value="services" className="flex items-center gap-1.5">
@@ -66,6 +67,7 @@ function FinancePage() {
                             </Badge>
                         )}
                     </TabsTrigger>
+                    <TabsTrigger value="suppliers">Proveedores</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="reports" className="mt-6">
@@ -90,6 +92,10 @@ function FinancePage() {
                         onSummaryRefresh={refetchSummary}
                         onReportRefresh={refetchReport}
                     />
+                </TabsContent>
+
+                <TabsContent value="suppliers" className="mt-6">
+                    <SuppliersTab />
                 </TabsContent>
             </Tabs>
         </main>

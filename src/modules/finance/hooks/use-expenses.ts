@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import type { ReportExpense, AddExpensePayload } from "../types";
+import type { ReportExpense, AddExpensePayload, ExpenseSummary } from "../types";
 
 const API = "http://localhost:3001/api/report";
 
@@ -31,7 +31,10 @@ export function useReportExpenses(month: number, year: number) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
         });
-        if (!res.ok) throw new Error("Error adding expense");
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || "Error adding expense");
+        }
         await fetchExpenses();
     };
 
@@ -44,4 +47,24 @@ export function useReportExpenses(month: number, year: number) {
     };
 
     return { expenses, loading, addExpense, deleteExpense, refetch: fetchExpenses };
+}
+
+export function useExpenseSummary(month: number, year: number) {
+    const [summary, setSummary] = useState<ExpenseSummary | null>(null);
+
+    const fetchSummary = useCallback(async () => {
+        try {
+            const res = await fetch(`${API}/expenses/summary?month=${month}&year=${year}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            setSummary(await res.json());
+        } catch (err) {
+            console.error(err);
+        }
+    }, [month, year]);
+
+    useEffect(() => {
+        fetchSummary();
+    }, [fetchSummary]);
+
+    return { summary, refetch: fetchSummary };
 }

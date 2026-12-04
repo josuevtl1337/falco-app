@@ -54,6 +54,26 @@ export interface ReportExpense {
     description: string;
     date: string;
     created_at: string;
+    supplier_id: number | null;
+    supplier_name: string | null;
+}
+
+export interface ExpenseSummary {
+    total: number;
+    previousTotal: number;
+    byCategory: Array<{
+        category: string;
+        total: number;
+        count: number;
+        share: number;
+        previousTotal: number;
+    }>;
+    bySupplier: Array<{
+        supplier_id: number | null;
+        supplier_name: string;
+        total: number;
+        count: number;
+    }>;
 }
 
 export type ExpenseCategory =
@@ -113,6 +133,7 @@ export interface AddExpensePayload {
     category: ExpenseCategory;
     description?: string;
     date: string;
+    supplier_id?: number | null;
 }
 
 // --- Service types (new) ---

@@ -17,17 +17,13 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { EXPENSE_CATEGORIES } from "../../types";
-import type { ExpenseCategory } from "../../types";
+import type { AddExpensePayload, ExpenseCategory } from "../../types";
+import SupplierCombobox from "./supplier-combobox";
 
 interface AddExpenseModalProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    onSubmit: (data: {
-        amount: number;
-        category: ExpenseCategory;
-        description?: string;
-        date: string;
-    }) => Promise<void>;
+    onSubmit: (data: AddExpensePayload) => Promise<void>;
     defaultMonth: number;
     defaultYear: number;
 }
@@ -47,6 +43,7 @@ export default function AddExpenseModal({
     const [category, setCategory] = useState<ExpenseCategory>("servicios");
     const [description, setDescription] = useState("");
     const [date, setDate] = useState(defaultDate);
+    const [supplierId, setSupplierId] = useState<number | null>(null);
     const [loading, setLoading] = useState(false);
 
     const handleSubmit = async () => {
@@ -58,8 +55,10 @@ export default function AddExpenseModal({
                 category,
                 description: description.trim() || undefined,
                 date,
+                supplier_id: supplierId,
             });
             setAmount("");
+            setSupplierId(null);
             setCategory("servicios");
             setDescription("");
             setDate(defaultDate);
@@ -123,6 +122,19 @@ export default function AddExpenseModal({
                                 ))}
                             </SelectContent>
                         </Select>
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label className="text-sm text-slate-300">
+                            Proveedor{" "}
+                            <span className="text-slate-500">(opcional)</span>
+                        </Label>
+                        <SupplierCombobox value={supplierId} onChange={setSupplierId} />
+                        {category === "proveedores" && supplierId === null && (
+                            <p className="text-xs text-amber-400/80">
+                                Elegí el proveedor para saber a quién le pagaste en el resumen del mes.
+                            </p>
+                        )}
                     </div>
 
                     <div className="space-y-2">

@@ -947,6 +947,25 @@ try {
   console.log("Migration note (report_expenses categories):", error);
 }
 
+// Migration: expenses can point to the supplier they were paid to.
+// Runs after the categories rebuild above so the column is never dropped by it.
+try {
+  const expenseCols = db
+    .prepare("PRAGMA table_info(report_expenses)")
+    .all() as Array<{ name: string }>;
+  if (!expenseCols.some((col) => col.name === "supplier_id")) {
+    db.prepare(
+      "ALTER TABLE report_expenses ADD COLUMN supplier_id INTEGER REFERENCES suppliers(id)",
+    ).run();
+    console.log("Added 'supplier_id' column to report_expenses table");
+  }
+  db.prepare(
+    `CREATE INDEX IF NOT EXISTS idx_report_expenses_supplier ON report_expenses(supplier_id)`,
+  ).run();
+} catch (error) {
+  console.log("Migration note (report_expenses.supplier_id):", error);
+}
+
 // Seed default services
 db.prepare(
   `
