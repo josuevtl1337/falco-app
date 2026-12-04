@@ -620,6 +620,19 @@ db.prepare(
 db.prepare(
   `CREATE INDEX IF NOT EXISTS idx_stock_menu_map_product ON stock_menu_item_map(stock_product_id)`,
 ).run();
+
+// Migration: soft delete for stock products (movements reference them and sync replicates them)
+try {
+  const stockProductCols = db
+    .prepare("PRAGMA table_info(stock_products)")
+    .all() as Array<{ name: string }>;
+  if (!stockProductCols.some((col) => col.name === "deleted_at")) {
+    db.prepare("ALTER TABLE stock_products ADD COLUMN deleted_at TEXT").run();
+    console.log("Added 'deleted_at' column to stock_products table");
+  }
+} catch (error) {
+  console.log("Migration note (stock_products.deleted_at):", error);
+}
 db.prepare(
   `CREATE INDEX IF NOT EXISTS idx_stock_menu_map_item ON stock_menu_item_map(menu_item_id)`,
 ).run();
