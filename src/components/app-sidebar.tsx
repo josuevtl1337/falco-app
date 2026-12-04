@@ -3,7 +3,6 @@ import {
   IconCalculatorFilled,
   IconChartBar,
   IconDashboard,
-  IconFlask,
   IconHome,
   IconListDetails,
   IconPackage,
@@ -71,11 +70,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       },
     ],
     documents: [
-      {
-        name: "Calibracion",
-        url: RoutePaths.calibration,
-        icon: IconFlask,
-      },
       {
         name: "Finanzas",
         url: RoutePaths.finance,

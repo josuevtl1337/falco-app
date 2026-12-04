@@ -2,7 +2,6 @@ export enum RoutePaths {
   root = "/",
   finance = "/finance",
   menu = "/menu",
-  calibration = "/calibration",
   createOrder = "/create-order",
   resume = "/resume",
   customers = "/customers",
@@ -16,6 +15,5 @@ export type RouteKey =
   | "menu"
   | "hall"
   | "customers"
-  | "calibration"
   | "costEngine"
   | "stockControl";
