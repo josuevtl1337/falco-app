@@ -45,6 +45,6 @@ test("backfills UUIDs and captures insert, update and delete exactly once", () =
         version: number;
       }>
     ).map(({ version }) => version),
-    [1, 6],
+    [1, 6, 7],
   );
 });

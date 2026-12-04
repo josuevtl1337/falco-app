@@ -250,6 +250,22 @@ db.prepare(`
   )
 `).run();
 
+// Migration: manual account adjustments live in customer_account_payments (amount_paid = 0)
+// because the cloud only accepts a fixed list of replicated tables.
+try {
+  const accountPaymentCols = db
+    .prepare("PRAGMA table_info(customer_account_payments)")
+    .all() as Array<{ name: string }>;
+  if (!accountPaymentCols.some((col) => col.name === "adjustment_amount")) {
+    db.prepare(
+      "ALTER TABLE customer_account_payments ADD COLUMN adjustment_amount REAL NOT NULL DEFAULT 0",
+    ).run();
+    console.log("Added 'adjustment_amount' column to customer_account_payments table");
+  }
+} catch (error) {
+  console.log("Migration note (customer_account_payments.adjustment_amount):", error);
+}
+
 db.prepare(`CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id)`).run();
 db.prepare(`CREATE INDEX IF NOT EXISTS idx_customer_account_payments_customer ON customer_account_payments(customer_id)`).run();
 db.prepare(`CREATE INDEX IF NOT EXISTS idx_customer_account_payments_date ON customer_account_payments(payment_date)`).run();
