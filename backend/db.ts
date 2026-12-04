@@ -979,16 +979,27 @@ db.prepare(
 ).run();
 
 
-// Legacy cleanup: hide the old ghost service "API" if it has no real amount/history.
-db.prepare(
-  `UPDATE services
-   SET active = 0, updated_at = CURRENT_TIMESTAMP
-   WHERE name = 'API'
-     AND monthly_amount = 0
-     AND NOT EXISTS (
-       SELECT 1 FROM service_payments sp WHERE sp.service_id = services.id
-     )`,
-).run();
+/**
+ * Legacy cleanup: hide the old ghost service "API" if it has no real amount/history.
+ * Only touches it while still active: every UPDATE fires the sync trigger, so without the
+ * `active = 1` guard each backend start queued an identical upsert in sync_outbox.
+ */
+export function hideGhostApiService(database: typeof db): void {
+  database
+    .prepare(
+      `UPDATE services
+       SET active = 0, updated_at = CURRENT_TIMESTAMP
+       WHERE name = 'API'
+         AND active = 1
+         AND monthly_amount = 0
+         AND NOT EXISTS (
+           SELECT 1 FROM service_payments sp WHERE sp.service_id = services.id
+         )`,
+    )
+    .run();
+}
+
+hideGhostApiService(db);
 
 // Sync infrastructure is initialized after all legacy tables exist. Its migrations are
 // additive and never make connectivity a requirement for local operations.
