@@ -5,8 +5,12 @@ import RecipesController from "../controllers/RecipesController.ts";
 import CostProductsController from "../controllers/CostProductsController.ts";
 import FixedCostsController from "../controllers/FixedCostsController.ts";
 import CatalogSyncController from "../controllers/CatalogSyncController.ts";
+import ProfitabilityController from "../controllers/ProfitabilityController.ts";
 
 const CostEngineRouter = Router();
+
+// Rentabilidad de la carta (precio real vs. costo de receta)
+CostEngineRouter.get("/cost-engine/profitability", ProfitabilityController.getProfitability);
 
 // Rutas de Proveedores
 CostEngineRouter.get("/cost-engine/suppliers", SuppliersController.getAllSuppliers);
