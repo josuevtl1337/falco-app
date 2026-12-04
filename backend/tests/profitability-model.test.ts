@@ -41,16 +41,16 @@ describe("rentabilidad desde la base", () => {
 
   it("solo incluye ítems activos de la carta", () => {
     assert.deepEqual(rows.map((row) => row.name), ["Cortado"]);
-    assert.equal(rows[0].category, "Cafetería");
+    assert.equal(rows[0]!.category, "Cafetería");
   });
 
   it("usa el costo vivo de la receta y los gastos fijos globales activos", () => {
-    assert.equal(rows[0].recipe_cost, 1500);
-    assert.equal(rows[0].fixed_cost, 100);
+    assert.equal(rows[0]!.recipe_cost, 1500);
+    assert.equal(rows[0]!.fixed_cost, 100);
   });
 
   it("cuenta como vendidas las comandas pagadas y a cuenta del mes", () => {
-    assert.equal(rows[0].units_sold, 5);
+    assert.equal(rows[0]!.units_sold, 5);
     assert.equal(summary.profit_total, 3400 * 5);
   });
 });

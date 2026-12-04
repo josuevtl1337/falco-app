@@ -63,7 +63,7 @@ describe("borrado lógico de productos de stock", () => {
     StockModel.softDelete(productId);
     const restored = StockModel.create({ name: "Medialunas", current_stock: 3, alert_threshold: 4 });
     assert.equal(Number(restored.id), productId);
-    const product = StockModel.getById(productId) as Record<string, unknown>;
+    const product = StockModel.getById(productId) as unknown as Record<string, unknown>;
     assert.equal(product.deleted_at, null);
     assert.equal(product.active, 1);
     assert.equal(product.current_stock, 3);

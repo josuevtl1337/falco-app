@@ -78,6 +78,6 @@ describe("gastos con proveedor", async () => {
     const summary = ReportModel.getExpenseSummary(11, 2026);
     assert.equal(summary.total, 1000);
     assert.equal(summary.previousTotal, 500);
-    assert.equal(summary.bySupplier[0].supplier_name, "Perla test");
+    assert.equal(summary.bySupplier[0]?.supplier_name, "Perla test");
   });
 });
