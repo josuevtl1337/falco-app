@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { initializeSyncDatabase } from "./sync/migrations.ts";
 
-const db: any = new Database("app.db");
+const db: any = new Database(process.env.FALCO_DB_PATH || "app.db");
 
 // Tabla de cafés (usada por calibraciones)
 db.prepare(

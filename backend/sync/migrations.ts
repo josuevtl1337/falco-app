@@ -115,6 +115,26 @@ function refreshSyncTriggers(db: Db): void {
   }
 }
 
+/**
+ * Records a schema version whose only sync effect is reinstalling the triggers, so the
+ * outbox payload includes columns added to replicated tables after they were installed.
+ */
+export function runTriggerRefreshMigration(
+  db: Db,
+  version: number,
+  name: string,
+): void {
+  if (db.prepare("SELECT 1 FROM schema_migrations WHERE version=?").get(version))
+    return;
+  db.transaction(() => {
+    refreshSyncTriggers(db);
+    db.prepare("INSERT INTO schema_migrations(version,name) VALUES(?,?)").run(
+      version,
+      name,
+    );
+  })();
+}
+
 export function initializeSyncDatabase(db: Db): void {
   const hasMigrationTable = Boolean(
     db
