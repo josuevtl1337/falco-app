@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   IconBrandWhatsapp,
+  IconAdjustmentsDollar,
   IconPlus,
   IconReceipt2,
   IconSearch,
@@ -25,6 +26,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import MonthSelector from "@/modules/finance/components/month-selector";
 import PaymentSection, { PaymentSummary } from "@/modules/hall/cmp/checkout/payment-section";
 import { formatARS } from "@/modules/commons/utils/helpers";
+import AccountAdjustmentDialog from "./account-adjustment-dialog";
 
 interface Customer {
   id: number;
@@ -35,6 +37,7 @@ interface Customer {
   total_charged: number;
   total_paid: number;
   total_discount: number;
+  total_adjustments: number;
   order_count: number;
   last_order_at: string | null;
 }
@@ -61,8 +64,9 @@ interface AccountPayment {
   amount_paid: number;
   discount_amount: number;
   discount_percentage: number;
+  adjustment_amount: number;
   payment_date: string;
-  payment_method_name: string;
+  payment_method_name: string | null;
   notes: string;
 }
 
@@ -74,6 +78,7 @@ interface AccountDetail {
     charged: number;
     paid: number;
     discount: number;
+    adjustments: number;
     balance: number;
   };
   balance: number;
@@ -99,6 +104,9 @@ function CustomersPage() {
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [paymentData, setPaymentData] = useState<PaymentSummary | null>(null);
+  // null = follow the amount due (balance minus the chosen discount)
+  const [amountInput, setAmountInput] = useState<string | null>(null);
+  const [adjustmentDialogOpen, setAdjustmentDialogOpen] = useState(false);
   const [customerForm, setCustomerForm] = useState({ name: "", phone: "", notes: "" });
 
   const filteredCustomers = useMemo(() => {
@@ -179,10 +187,27 @@ function CustomersPage() {
     }
   };
 
-  const registerPayment = async () => {
-    if (!selectedCustomerId || !paymentData?.paymentMethod || !detail) return;
+  const accountBalance = Math.max(0, detail?.balance ?? 0);
+  // The discount is only what the user explicitly picked; a partial payment is never a discount.
+  const discountAmount = Math.round(
+    (accountBalance * Number(paymentData?.discount_percentage || 0)) / 100,
+  );
+  const amountDue = Math.max(0, accountBalance - discountAmount);
+  const amountToPay = amountInput === null ? amountDue : Number(amountInput || 0);
+  const remainingAfterPayment = accountBalance - discountAmount - amountToPay;
+  const canRegisterPayment =
+    Boolean(paymentData?.paymentMethod) &&
+    Number.isFinite(amountToPay) &&
+    amountToPay >= 0 &&
+    (amountToPay > 0 || discountAmount > 0);
 
-    const discountAmount = Math.max(0, detail.balance - paymentData.total_amount);
+  const openPaymentDialog = () => {
+    setAmountInput(null);
+    setPaymentDialogOpen(true);
+  };
+
+  const registerPayment = async () => {
+    if (!selectedCustomerId || !paymentData?.paymentMethod || !detail || !canRegisterPayment) return;
 
     try {
       const response = await fetch(`${API_URL}/customers/${selectedCustomerId}/payments`, {
@@ -190,7 +215,7 @@ function CustomersPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           payment_method_id: Number(paymentData.paymentMethod.id),
-          amount_paid: paymentData.total_amount,
+          amount_paid: amountToPay,
           discount_amount: discountAmount,
           discount_percentage: paymentData.discount_percentage,
           payment_date: new Date().toISOString().slice(0, 10),
@@ -200,9 +225,14 @@ function CustomersPage() {
         const errorData = await response.json().catch(() => ({}));
         throw new Error(errorData.error || "No se pudo registrar el pago");
       }
-      toast.success("Pago registrado");
+      toast.success(
+        remainingAfterPayment > 0.01
+          ? `Pago registrado · queda debiendo ${formatARS(remainingAfterPayment)}`
+          : "Pago registrado · cuenta saldada",
+      );
       setPaymentDialogOpen(false);
       setPaymentData(null);
+      setAmountInput(null);
       await refresh();
     } catch (err: any) {
       toast.error(err.message || "No se pudo registrar el pago");
@@ -356,7 +386,11 @@ function CustomersPage() {
                       <IconBrandWhatsapp data-icon="inline-start" />
                       Copiar para WhatsApp
                     </Button>
-                    <Button onClick={() => setPaymentDialogOpen(true)} disabled={detail.balance <= 0}>
+                    <Button variant="outline" onClick={() => setAdjustmentDialogOpen(true)}>
+                      <IconAdjustmentsDollar data-icon="inline-start" />
+                      Ajustar saldo
+                    </Button>
+                    <Button onClick={openPaymentDialog} disabled={detail.balance <= 0}>
                       <IconReceipt2 data-icon="inline-start" />
                       Cobrar cuenta
                     </Button>
@@ -426,15 +460,36 @@ function CustomersPage() {
                     <AccountLine label="Consumos" value={detail.period.charged} />
                     <AccountLine label="Pagos" value={detail.period.paid} />
                     <AccountLine label="Descuentos" value={detail.period.discount} />
+                    {detail.period.adjustments !== 0 && (
+                      <AccountLine label="Ajustes" value={detail.period.adjustments} />
+                    )}
                     <AccountLine label="Saldo periodo" value={detail.period.balance} strong />
                   </div>
                   <div className="rounded-lg border border-[var(--card-border)] bg-background/30 p-4">
-                    <div className="mb-3 text-sm font-semibold text-slate-300">Pagos</div>
+                    <div className="mb-3 text-sm font-semibold text-slate-300">Pagos y ajustes</div>
                     <div className="flex flex-col gap-2">
                       {detail.payments.length === 0 && (
                         <div className="text-sm text-slate-500">Sin pagos en este periodo.</div>
                       )}
-                      {detail.payments.map((payment) => (
+                      {detail.payments.map((payment) =>
+                        Number(payment.adjustment_amount) !== 0 ? (
+                          <div key={payment.id} className="rounded-md bg-muted/20 p-2 text-sm">
+                            <div className="flex justify-between gap-2">
+                              <span className="text-slate-300">Ajuste</span>
+                              <span
+                                className={`font-semibold ${
+                                  payment.adjustment_amount > 0 ? "text-amber-400" : "text-green-400"
+                                }`}
+                              >
+                                {payment.adjustment_amount > 0 ? "+" : "−"}
+                                {formatARS(Math.abs(payment.adjustment_amount))}
+                              </span>
+                            </div>
+                            <div className="mt-1 text-xs text-slate-400">
+                              {formatDate(payment.payment_date)} · {payment.notes}
+                            </div>
+                          </div>
+                        ) : (
                         <div key={payment.id} className="rounded-md bg-muted/20 p-2 text-sm">
                           <div className="flex justify-between gap-2">
                             <span className="text-slate-300">{payment.payment_method_name}</span>
@@ -448,7 +503,8 @@ function CustomersPage() {
                             </div>
                           )}
                         </div>
-                      ))}
+                        ),
+                      )}
                     </div>
                   </div>
                 </div>
@@ -504,17 +560,59 @@ function CustomersPage() {
               {selectedCustomer?.name} · saldo {formatARS(detail?.balance ?? 0)}
             </DialogDescription>
           </DialogHeader>
-          <PaymentSection subtotal={Math.max(0, detail?.balance ?? 0)} onChange={setPaymentData} />
+          <PaymentSection subtotal={accountBalance} onChange={setPaymentData} />
+          <div className="rounded-lg border border-[var(--card-border)] bg-background/30 p-4">
+            <label className="mb-2 block text-sm font-semibold text-slate-300" htmlFor="amount-to-pay">
+              Monto que paga
+            </label>
+            <div className="flex items-center gap-2">
+              <Input
+                id="amount-to-pay"
+                type="number"
+                min={0}
+                step={1}
+                value={amountInput ?? String(amountDue)}
+                onChange={(event) => setAmountInput(event.target.value)}
+              />
+              {amountInput !== null && (
+                <Button type="button" variant="outline" onClick={() => setAmountInput(null)}>
+                  Total
+                </Button>
+              )}
+            </div>
+            <div className="mt-3 flex justify-between text-sm">
+              <span className="text-slate-400">
+                {remainingAfterPayment < -0.01 ? "Queda a favor" : "Queda debiendo"}
+              </span>
+              <span
+                className={`font-semibold ${
+                  remainingAfterPayment > 0.01 ? "text-amber-400" : "text-white"
+                }`}
+              >
+                {formatARS(Math.abs(remainingAfterPayment))}
+              </span>
+            </div>
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPaymentDialogOpen(false)}>
               Cancelar
             </Button>
-            <Button onClick={registerPayment} disabled={!paymentData?.paymentMethod}>
+            <Button onClick={registerPayment} disabled={!canRegisterPayment}>
               Registrar pago
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AccountAdjustmentDialog
+        open={adjustmentDialogOpen}
+        onOpenChange={setAdjustmentDialogOpen}
+        apiUrl={API_URL}
+        customerId={selectedCustomerId}
+        customerName={selectedCustomer?.name}
+        balance={detail?.balance ?? 0}
+        onSaved={refresh}
+      />
     </main>
   );
 }
