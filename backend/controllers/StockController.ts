@@ -70,6 +70,19 @@ class StockController {
     }
   }
 
+  public softDelete(req: Request, res: Response): void {
+    try {
+      const deleted = StockModel.softDelete(Number(req.params.id));
+      if (!deleted) {
+        res.status(404).json({ error: "Producto no encontrado" });
+        return;
+      }
+      res.json({ message: "Producto eliminado" });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "Error al eliminar producto" });
+    }
+  }
+
   public toggleActive(req: Request, res: Response): void {
     try {
       const id = Number(req.params.id);

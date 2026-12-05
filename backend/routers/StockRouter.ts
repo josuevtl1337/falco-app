@@ -19,6 +19,7 @@ StockRouter.get("/stock/products/:id", StockController.getById);
 StockRouter.post("/stock/products", StockController.create);
 StockRouter.put("/stock/products/:id", StockController.update);
 StockRouter.patch("/stock/products/:id/active", StockController.toggleActive);
+StockRouter.delete("/stock/products/:id", StockController.softDelete);
 
 // Menu item mapping
 StockRouter.get("/stock/products/:id/mappings", StockController.getMappings);

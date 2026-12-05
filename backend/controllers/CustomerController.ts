@@ -61,6 +61,20 @@ class CustomerController {
       res.status(400).json({ error: error.message || "Error al registrar pago" });
     }
   }
+
+  public registerAdjustment(req: Request, res: Response) {
+    try {
+      const result = CustomerModel.registerAdjustment({
+        customer_id: Number(req.params.id),
+        amount: Number(req.body.amount),
+        reason: String(req.body.reason ?? ""),
+        date: req.body.date,
+      });
+      res.status(201).json(result);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message || "Error al registrar ajuste" });
+    }
+  }
 }
 
 export default new CustomerController();

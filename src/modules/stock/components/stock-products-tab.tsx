@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -21,6 +22,7 @@ import {
   IconAlertTriangle,
   IconPackageOff,
   IconSearch,
+  IconTrash,
 } from "@tabler/icons-react";
 import { toast } from "sonner";
 import { useStockProducts, useMenuItems } from "../hooks/use-stock";
@@ -87,6 +89,7 @@ function StockProductsTab() {
   // Movements dialog
   const [movementsProductId, setMovementsProductId] = useState<number | null>(null);
   const [isMovementsOpen, setIsMovementsOpen] = useState(false);
+  const [deletingProduct, setDeletingProduct] = useState<StockProduct | null>(null);
 
   // Search
   const [searchTerm, setSearchTerm] = useState("");
@@ -213,6 +216,24 @@ function StockProductsTab() {
       refetch();
     } catch {
       toast.error("Error al guardar producto");
+    }
+  }
+
+  async function handleDelete() {
+    if (!deletingProduct) return;
+    try {
+      const res = await fetch(`${STOCK_API}/products/${deletingProduct.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        toast.error("Error al eliminar producto");
+        return;
+      }
+      toast.success(`"${deletingProduct.name}" eliminado`);
+      setDeletingProduct(null);
+      refetch();
+    } catch {
+      toast.error("Error al eliminar producto");
     }
   }
 
@@ -393,6 +414,15 @@ function StockProductsTab() {
                         className={product.active ? "text-green-500" : "text-muted-foreground"}
                       />
                     </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 w-7 p-0 text-muted-foreground hover:text-red-500"
+                      title="Eliminar"
+                      onClick={() => setDeletingProduct(product)}
+                    >
+                      <IconTrash size={14} />
+                    </Button>
                   </div>
                 </CardContent>
               </Card>
@@ -400,6 +430,29 @@ function StockProductsTab() {
           })}
         </div>
       )}
+
+      <Dialog
+        open={deletingProduct !== null}
+        onOpenChange={(open) => !open && setDeletingProduct(null)}
+      >
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle>¿Eliminar "{deletingProduct?.name}"?</DialogTitle>
+            <DialogDescription>
+              Se oculta y deja de descontarse. El historial se conserva. Si después creás un
+              producto con el mismo nombre, vuelve a aparecer.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeletingProduct(null)}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={handleDelete}>
+              Eliminar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Create / Edit dialog (unified with stock adjustment) */}
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>

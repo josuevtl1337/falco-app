@@ -7,6 +7,22 @@ export interface CustomerInput {
   notes?: string;
 }
 
+export interface AccountAdjustmentInput {
+  customer_id: number;
+  /** Positive = charge (raises the debt), negative = credit (lowers it). */
+  amount: number;
+  reason: string;
+  date?: string;
+}
+
+export interface AccountTotals {
+  total_charged: number;
+  total_paid: number;
+  total_discount: number;
+  total_adjustments: number;
+  balance: number;
+}
+
 export interface AccountPaymentInput {
   customer_id: number;
   payment_method_id: number;
@@ -47,6 +63,39 @@ function getAccountPaymentMethodId() {
   return Number(result.lastInsertRowid);
 }
 
+function getTotals(customerId: number): AccountTotals {
+  const totals = db
+    .prepare(
+      `SELECT
+         COALESCE((SELECT SUM(total_amount) FROM orders WHERE customer_id = ? AND status IN ('debt', 'paid')), 0) AS total_charged,
+         COALESCE((SELECT SUM(amount_paid) FROM customer_account_payments WHERE customer_id = ?), 0) AS total_paid,
+         COALESCE((SELECT SUM(discount_amount) FROM customer_account_payments WHERE customer_id = ?), 0) AS total_discount,
+         COALESCE((SELECT SUM(adjustment_amount) FROM customer_account_payments WHERE customer_id = ?), 0) AS total_adjustments`
+    )
+    .get(customerId, customerId, customerId, customerId) as Omit<AccountTotals, "balance">;
+
+  return {
+    ...totals,
+    balance:
+      Number(totals.total_charged || 0) +
+      Number(totals.total_adjustments || 0) -
+      Number(totals.total_paid || 0) -
+      Number(totals.total_discount || 0),
+  };
+}
+
+/** Marks the customer's pending orders as paid once the account is settled. */
+function settleIfPaid(customerId: number): void {
+  if (getTotals(customerId).balance <= 0.01) {
+    db.prepare(
+      `UPDATE orders
+       SET status = 'paid'
+       WHERE customer_id = ?
+         AND status = 'debt'`
+    ).run(customerId);
+  }
+}
+
 export const CustomerModel = {
   list: () => {
     return db
@@ -56,7 +105,9 @@ export const CustomerModel = {
            COALESCE(charges.total_charged, 0) AS total_charged,
            COALESCE(payments.total_paid, 0) AS total_paid,
            COALESCE(payments.total_discount, 0) AS total_discount,
+           COALESCE(payments.total_adjustments, 0) AS total_adjustments,
            COALESCE(charges.total_charged, 0)
+             + COALESCE(payments.total_adjustments, 0)
              - COALESCE(payments.total_paid, 0)
              - COALESCE(payments.total_discount, 0) AS balance,
            COALESCE(charges.order_count, 0) AS order_count,
@@ -77,7 +128,8 @@ export const CustomerModel = {
            SELECT
              customer_id,
              COALESCE(SUM(amount_paid), 0) AS total_paid,
-             COALESCE(SUM(discount_amount), 0) AS total_discount
+             COALESCE(SUM(discount_amount), 0) AS total_discount,
+             COALESCE(SUM(adjustment_amount), 0) AS total_adjustments
            FROM customer_account_payments
            GROUP BY customer_id
          ) payments ON payments.customer_id = c.id
@@ -172,19 +224,13 @@ export const CustomerModel = {
       )
       .all(...paymentParams);
 
-    const totals = db
-      .prepare(
-        `SELECT
-           COALESCE((SELECT SUM(total_amount) FROM orders WHERE customer_id = ? AND status IN ('debt', 'paid')), 0) AS total_charged,
-           COALESCE((SELECT SUM(amount_paid) FROM customer_account_payments WHERE customer_id = ?), 0) AS total_paid,
-           COALESCE((SELECT SUM(discount_amount) FROM customer_account_payments WHERE customer_id = ?), 0) AS total_discount`
-      )
-      .get(id, id, id) as { total_charged: number; total_paid: number; total_discount: number };
+    const { balance, ...totals } = getTotals(id);
 
     const period = {
       charged: charges.reduce((acc: number, order: any) => acc + Number(order.total_amount || 0), 0),
       paid: payments.reduce((acc: number, payment: any) => acc + Number(payment.amount_paid || 0), 0),
       discount: payments.reduce((acc: number, payment: any) => acc + Number(payment.discount_amount || 0), 0),
+      adjustments: payments.reduce((acc: number, payment: any) => acc + Number(payment.adjustment_amount || 0), 0),
     };
 
     return {
@@ -193,12 +239,9 @@ export const CustomerModel = {
       payments,
       period: {
         ...period,
-        balance: period.charged - period.paid - period.discount,
+        balance: period.charged + period.adjustments - period.paid - period.discount,
       },
-      balance:
-        Number(totals.total_charged || 0) -
-        Number(totals.total_paid || 0) -
-        Number(totals.total_discount || 0),
+      balance,
       totals,
     };
   },
@@ -259,36 +302,49 @@ export const CustomerModel = {
           getLocalTimestamp()
         );
 
-      const totals = db
-        .prepare(
-          `SELECT
-             COALESCE((SELECT SUM(total_amount) FROM orders WHERE customer_id = ? AND status IN ('debt', 'paid')), 0) AS total_charged,
-             COALESCE((SELECT SUM(amount_paid) FROM customer_account_payments WHERE customer_id = ?), 0) AS total_paid,
-             COALESCE((SELECT SUM(discount_amount) FROM customer_account_payments WHERE customer_id = ?), 0) AS total_discount`
-        )
-        .get(payment.customer_id, payment.customer_id, payment.customer_id) as {
-        total_charged: number;
-        total_paid: number;
-        total_discount: number;
-      };
-
-      const remainingBalance =
-        Number(totals.total_charged || 0) -
-        Number(totals.total_paid || 0) -
-        Number(totals.total_discount || 0);
-
-      if (remainingBalance <= 0.01) {
-        db.prepare(
-          `UPDATE orders
-           SET status = 'paid'
-           WHERE customer_id = ?
-             AND status = 'debt'`
-        ).run(payment.customer_id);
-      }
+      settleIfPaid(payment.customer_id);
 
       return {
         paymentId: result.lastInsertRowid,
         detail: CustomerModel.getDetail(payment.customer_id),
+      };
+    })();
+  },
+
+  registerAdjustment: (adjustment: AccountAdjustmentInput) => {
+    const amount = Number(adjustment.amount);
+    const reason = adjustment.reason?.trim();
+    if (!Number.isFinite(amount) || amount === 0) {
+      throw new Error("El ajuste tiene que ser distinto de cero");
+    }
+    if (!reason) throw new Error("El motivo del ajuste es obligatorio");
+
+    return db.transaction(() => {
+      const customer = db
+        .prepare(`SELECT id FROM customers WHERE id = ? AND active = 1`)
+        .get(adjustment.customer_id);
+      if (!customer) throw new Error("Cliente no encontrado");
+
+      const result = db
+        .prepare(
+          `INSERT INTO customer_account_payments (
+             customer_id, payment_method_id, amount_paid, discount_amount,
+             discount_percentage, adjustment_amount, payment_date, notes, created_at
+           ) VALUES (?, NULL, 0, 0, 0, ?, ?, ?, ?)`
+        )
+        .run(
+          adjustment.customer_id,
+          amount,
+          adjustment.date || getLocalTimestamp().split(" ")[0],
+          reason,
+          getLocalTimestamp()
+        );
+
+      settleIfPaid(adjustment.customer_id);
+
+      return {
+        adjustmentId: result.lastInsertRowid,
+        detail: CustomerModel.getDetail(adjustment.customer_id),
       };
     })();
   },

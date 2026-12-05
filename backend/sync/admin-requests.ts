@@ -153,14 +153,19 @@ export class AdminRequestWorker {
     try {
       const localPublicId = this.db.transaction(() => {
         const product = this.db
-          .prepare("SELECT id,current_stock FROM stock_products WHERE public_id = ?")
+          .prepare("SELECT id,current_stock,deleted_at FROM stock_products WHERE public_id = ?")
           .get(request.stock_product_public_id) as
-          | { id: number; current_stock: number }
+          | { id: number; current_stock: number; deleted_at: string | null }
           | undefined;
 
         if (!product) {
           throw new Error(
             `Producto de stock no encontrado: ${request.stock_product_name ?? request.stock_product_public_id}`,
+          );
+        }
+        if (product.deleted_at) {
+          throw new Error(
+            `Producto de stock eliminado: ${request.stock_product_name ?? request.stock_product_public_id}`,
           );
         }
 

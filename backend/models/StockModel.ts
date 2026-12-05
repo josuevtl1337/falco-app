@@ -6,6 +6,7 @@ export interface StockProduct {
   current_stock: number;
   alert_threshold: number;
   active: number;
+  deleted_at?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -42,7 +43,7 @@ export const StockModel = {
   getAll: (): StockProduct[] => {
     return db
       .prepare(
-        `SELECT * FROM stock_products ORDER BY name ASC`
+        `SELECT * FROM stock_products WHERE deleted_at IS NULL ORDER BY name ASC`
       )
       .all() as StockProduct[];
   },
@@ -50,7 +51,7 @@ export const StockModel = {
   getActive: (): StockProduct[] => {
     return db
       .prepare(
-        `SELECT * FROM stock_products WHERE active = 1 ORDER BY name ASC`
+        `SELECT * FROM stock_products WHERE active = 1 AND deleted_at IS NULL ORDER BY name ASC`
       )
       .all() as StockProduct[];
   },
@@ -62,6 +63,20 @@ export const StockModel = {
   },
 
   create: (data: { name: string; current_stock: number; alert_threshold: number }) => {
+    // The name is UNIQUE, so re-creating a deleted product brings it back instead of failing.
+    const deleted = db
+      .prepare(`SELECT id FROM stock_products WHERE name = ? AND deleted_at IS NOT NULL`)
+      .get(data.name) as { id: number } | undefined;
+    if (deleted) {
+      db.prepare(
+        `UPDATE stock_products
+         SET deleted_at = NULL, active = 1, current_stock = ?, alert_threshold = ?,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`
+      ).run(data.current_stock, data.alert_threshold, deleted.id);
+      return { id: deleted.id, ...data, active: 1 };
+    }
+
     const result = db
       .prepare(
         `INSERT INTO stock_products (name, current_stock, alert_threshold)
@@ -87,6 +102,21 @@ export const StockModel = {
         `UPDATE stock_products SET active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
       )
       .run(active, id);
+  },
+
+  softDelete: (id: number): boolean => {
+    return db.transaction(() => {
+      const result = db
+        .prepare(
+          `UPDATE stock_products
+           SET deleted_at = CURRENT_TIMESTAMP, active = 0, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ? AND deleted_at IS NULL`
+        )
+        .run(id);
+      if (!result.changes) return false;
+      db.prepare(`DELETE FROM stock_menu_item_map WHERE stock_product_id = ?`).run(id);
+      return true;
+    })();
   },
 
   // ─── Menu Item Mapping ───
@@ -172,7 +202,7 @@ export const StockModel = {
             `SELECT sp.id, sp.name, sp.current_stock
              FROM stock_menu_item_map smi
              JOIN stock_products sp ON sp.id = smi.stock_product_id
-             WHERE smi.menu_item_id = ? AND sp.active = 1`
+             WHERE smi.menu_item_id = ? AND sp.active = 1 AND sp.deleted_at IS NULL`
           )
           .all(item.menu_item_id) as Array<{
           id: number;
@@ -267,7 +297,7 @@ export const StockModel = {
       .prepare(
         `SELECT id, name, current_stock, alert_threshold
          FROM stock_products
-         WHERE active = 1 AND current_stock <= alert_threshold
+         WHERE active = 1 AND deleted_at IS NULL AND current_stock <= alert_threshold
          ORDER BY (current_stock - alert_threshold) ASC`
       )
       .all() as LowStockAlert[];

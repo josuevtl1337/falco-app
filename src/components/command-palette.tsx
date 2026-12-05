@@ -5,7 +5,6 @@ import {
   IconDashboard,
   IconListDetails,
   IconChartBar,
-  IconFlask,
   IconReportMoney,
   IconCalculatorFilled,
   IconPackage,
@@ -44,12 +43,6 @@ const NAV_ITEMS: NavItem[] = [
     path: RoutePaths.menu,
     icon: IconChartBar,
     keywords: "menu carta productos items precios",
-  },
-  {
-    label: "Calibración",
-    path: RoutePaths.calibration,
-    icon: IconFlask,
-    keywords: "calibracion cafe coffee espresso",
   },
   {
     label: "Finanzas",
