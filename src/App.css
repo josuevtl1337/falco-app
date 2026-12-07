@@ -1,0 +1,174 @@
+/* App.css — minimal v4 */
+html, body, #root { height: 100%; }
+
+@import "tailwindcss";
+/* @import "tw-animate-css";  opcional */
+
+/* ===== 1) Tokens de TU app (HSL numérico) ===== */
+:root {
+  /* Base */
+  --background: 0 0% 100%; /* blanco */
+  --foreground: 0 0% 12%; /* texto gris muy oscuro */
+
+  /* Superficies */
+  --card: 0 0% 100%;
+  --card-foreground: var(--foreground);
+
+  /* Acciones */
+  --primary: 106 42% 56%; /* tu verde #74BD5E */
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 0 0% 96%; /* gris muy claro para superficies secundarias */
+  --secondary-foreground: 0 0% 20%;
+
+  /* UI */
+  --border: 220 13% 91%; /* gris de bordes estándar */
+  --input: var(--border);
+  --ring: var(--primary);
+
+  /* Opcional pero útil para shadcn */
+  --radius: 0.75rem; /* 12px — bordes redondeados base */
+
+  --popover: 0 0% 100%;
+  --popover-foreground: 0 0% 12%;
+
+  --muted: 0 0% 96%;
+  --muted-foreground: 0 0% 40%;
+}
+
+/* Dark mode minimal */
+.dark {
+  --background: #121212; /* #121212 aprox */
+  --foreground: #fafafa;
+
+  --card: #171717;
+  --card-foreground: var(--foreground);
+
+  --primary: #74bd5e;
+  --pay: rgb(219, 177, 38);
+  --warning: rgb(219, 138, 38);
+  --info: rgb(38, 162, 219);
+  --primary-foreground: #1a1a1a;
+
+  --secondary: #262626;
+  --secondary-foreground: #f5f5f5;
+
+  --border: #2e2e2e;
+  --input: var(--border);
+  --ring: var(--primary);
+
+  --popover: #171717;
+  --popover-foreground: #f5f5f5;
+
+  --muted: #262626;
+  --muted-foreground:#b3b3b3;
+
+  /* --card-background: 10% 10% 10%; */
+  --card-background: #0a0a0a;
+  --card-border: #272727;
+
+  --banquets-background: #262626;
+
+  --background-1: #0f0f0f
+
+  
+}
+
+/* ===== 2) Mapear a Tailwind v4 (lo que usan bg-*, text-*, border-*) ===== */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+}
+
+/* ===== 3) Base mínima para que todo “agarre” ===== */
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* 
+FONTS */
+
+@font-face {
+  font-family: "FalcoLogo";
+  src: url("/src/assets/fonts/StoryScript-Regular.ttf") format("truetype");
+  font-weight:800;
+  font-style:normal;
+  font-display:swap;
+}
+
+.logo-font {
+  font-family: "FalcoLogo", system-ui, sans-serif;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* Custom scrollbar for dark UI */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 4px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+/* Command palette & animation utilities */
+@keyframes animate-in-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes animate-in-slide-top {
+  from { transform: translateY(-16px); }
+  to { transform: translateY(0); }
+}
+.animate-in {
+  animation: animate-in-fade 0.2s ease-out, animate-in-slide-top 0.2s ease-out;
+}
+
+/* cmdk overrides */
+[cmdk-root] {
+  font-family: inherit;
+}
+[cmdk-group-heading] {
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted-foreground);
+}
+[cmdk-item] {
+  cursor: pointer;
+}
+[cmdk-item][data-selected="true"] {
+  background: var(--muted);
+}

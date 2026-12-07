@@ -1,0 +1,32 @@
+node_modules/
+dist/
+.vite/
+*.log
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.vscode/
+src-tauri/target/
+src-tauri/.cargo/
+
+backend/node_modules/
+
+# bases de datos locales
+*.db
+backend/app.db
+backend/*.db
+
+# backups (si los tenés)
+backups/
+supabase/.temp/
+
+# reports
+reports/
+
+# Rust/Tauri: salida de rust-analyzer y builds en la raíz
+target/
+
+# logs de hooks de Claude Code (versiones anteriores de .claude/settings.json)
+pre-log.json
+post-log.json
