@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { InstallmentWithStatus } from "../../types";
+import { todayLocal } from "@/modules/commons/utils/date";
 
 interface RegisterInstallmentPaymentModalProps {
     open: boolean;
@@ -35,7 +36,7 @@ export default function RegisterInstallmentPaymentModal({
     year,
     onSubmit,
 }: RegisterInstallmentPaymentModalProps) {
-    const today = new Date().toISOString().split("T")[0];
+    const today = todayLocal();
     const [amount, setAmount] = useState("");
     const [date, setDate] = useState(today);
     const [notes, setNotes] = useState("");

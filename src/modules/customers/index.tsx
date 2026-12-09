@@ -29,7 +29,8 @@ import PaymentSection, { PaymentSummary } from "@/modules/hall/cmp/checkout/paym
 import { formatARS } from "@/modules/commons/utils/helpers";
 import AccountAdjustmentDialog from "./account-adjustment-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
-import { describeBalance, splitBalances, todayLocal, type BalanceTone } from "./utils/balance";
+import { describeBalance, splitBalances, type BalanceTone } from "./utils/balance";
+import { todayLocal } from "@/modules/commons/utils/date";
 
 interface Customer {
   id: number;

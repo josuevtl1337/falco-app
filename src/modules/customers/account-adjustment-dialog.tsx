@@ -11,7 +11,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { formatARS } from "@/modules/commons/utils/helpers";
-import { describeBalance, todayLocal } from "./utils/balance";
+import { describeBalance } from "./utils/balance";
+import { todayLocal } from "@/modules/commons/utils/date";
 
 type AdjustmentKind = "charge" | "credit";
 
