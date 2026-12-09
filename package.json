@@ -8,6 +8,12 @@
   ],
   "version": "0.1.0",
   "type": "module",
+  "taller": {
+    "levantar": [
+      "dev:backend",
+      "dev"
+    ]
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
@@ -18,7 +24,7 @@
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npx tauri dev",
     "dev:tauri": "tauri dev",
-    "develop": "concurrently -k -n BACKEND,FRONTEND,TAURI -c green,cyan,magenta \"npm run dev:backend\" \"npm run dev:frontend\" \"wait-on tcp:3001 http-get://localhost:5173 && npm run dev:tauri\"",
+    "develop": "concurrently -k -n BACKEND,APP -c green,magenta \"npm run dev:backend\" \"wait-on -t 60000 tcp:3001 && npm run dev:tauri\"",
     "lint": "eslint \"src/**/*.{js,jsx,ts,tsx}\" --ext .js,.jsx,.ts,.tsx",
     "lint:fix": "eslint \"src/**/*.{js,jsx,ts,tsx}\" --ext .js,.jsx,.ts,.tsx --fix",
     "build:all": "npm run build && npm --workspace @falco/contracts run build && npm --workspace @falco/dashboard run build",
