@@ -75,4 +75,21 @@ describe("borrado lógico de productos de stock", () => {
     StockModel.softDelete(productId);
     assert.equal(StockModel.softDelete(productId), false);
   });
+
+  it("restaurar con otra cantidad deja el cambio en el historial", () => {
+    StockModel.softDelete(productId);
+    StockModel.create({ name: "Medialunas", current_stock: 3, alert_threshold: 4 });
+    const last = db
+      .prepare("SELECT quantity_change, previous_stock, new_stock FROM stock_movements WHERE stock_product_id = ? ORDER BY id DESC LIMIT 1")
+      .get(productId) as Record<string, number>;
+    assert.deepEqual({ ...last }, { quantity_change: -9, previous_stock: 12, new_stock: 3 });
+  });
+
+  it("se puede renombrar otro producto con el nombre de uno borrado", () => {
+    StockModel.softDelete(productId);
+    const otherId = Number(StockModel.create({ name: "Medialuna", current_stock: 1, alert_threshold: 1 }).id);
+    StockModel.update(otherId, { name: "Medialunas", alert_threshold: 1 });
+    assert.equal(StockModel.getById(otherId)?.name, "Medialunas");
+    assert.notEqual(StockModel.getById(productId)?.name, "Medialunas");
+  });
 });

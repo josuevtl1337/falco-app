@@ -146,8 +146,10 @@ export default function ProfitabilityTab() {
       // Items without recipe have no meaningful numbers: always last.
       if ((a.status === "no_recipe") !== (b.status === "no_recipe")) return a.status === "no_recipe" ? 1 : -1;
       if (sort.key === "name") return a.name.localeCompare(b.name) * factor;
-      const left = (a[sort.key] ?? -Infinity) as number;
-      const right = (b[sort.key] ?? -Infinity) as number;
+      // Missing values (no price) always go last; comparing two -Infinity would give NaN.
+      const left = a[sort.key] as number | null | undefined;
+      const right = b[sort.key] as number | null | undefined;
+      if (left == null || right == null) return left == null ? (right == null ? 0 : 1) : -1;
       return (left - right) * factor;
     });
   }, [data, statusFilter, category, search, sort]);

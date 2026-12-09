@@ -260,6 +260,10 @@ class ReportController {
     try {
       const month = parseInt(req.query.month as string) || new Date().getMonth() + 1;
       const year = parseInt(req.query.year as string) || new Date().getFullYear();
+      if (month < 1 || month > 12) {
+        res.status(400).json({ error: "Mes inválido" });
+        return;
+      }
       res.status(200).json(ReportModel.getExpenseSummary(month, year));
     } catch (error: any) {
       console.error("ReportController.getExpenseSummary error:", error);

@@ -68,8 +68,8 @@ export default function ProfitabilityDetail({ row, target, onClose }: Profitabil
                       {row.ingredients.length === 0 && (
                         <p className="text-sm text-muted-foreground">La receta no tiene ingredientes cargados.</p>
                       )}
-                      {row.ingredients.map((ingredient) => (
-                        <div key={ingredient.name}>
+                      {row.ingredients.map((ingredient, index) => (
+                        <div key={`${ingredient.name}-${index}`}>
                           <div className="flex justify-between text-sm">
                             <span>
                               {ingredient.name}

@@ -68,12 +68,15 @@ export const StockModel = {
       .prepare(`SELECT id FROM stock_products WHERE name = ? AND deleted_at IS NOT NULL`)
       .get(data.name) as { id: number } | undefined;
     if (deleted) {
-      db.prepare(
-        `UPDATE stock_products
-         SET deleted_at = NULL, active = 1, current_stock = ?, alert_threshold = ?,
-             updated_at = CURRENT_TIMESTAMP
-         WHERE id = ?`
-      ).run(data.current_stock, data.alert_threshold, deleted.id);
+      db.transaction(() => {
+        db.prepare(
+          `UPDATE stock_products
+           SET deleted_at = NULL, active = 1, alert_threshold = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?`
+        ).run(data.alert_threshold, deleted.id);
+        // Goes through adjustStock so the stock history explains the new quantity.
+        StockModel.adjustStock(deleted.id, data.current_stock, "Restaurado");
+      })();
       return { id: deleted.id, ...data, active: 1 };
     }
 
@@ -87,13 +90,21 @@ export const StockModel = {
   },
 
   update: (id: number, data: { name: string; alert_threshold: number }) => {
-    return db
-      .prepare(
+    return db.transaction(() => {
+      // The name is UNIQUE and deleted products are hidden: free the name instead of failing.
+      db.prepare(
         `UPDATE stock_products
-         SET name = ?, alert_threshold = ?, updated_at = CURRENT_TIMESTAMP
-         WHERE id = ?`
-      )
-      .run(data.name, data.alert_threshold, id);
+         SET name = name || ' (borrado #' || id || ')', updated_at = CURRENT_TIMESTAMP
+         WHERE name = ? AND deleted_at IS NOT NULL AND id != ?`
+      ).run(data.name, id);
+      return db
+        .prepare(
+          `UPDATE stock_products
+           SET name = ?, alert_threshold = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?`
+        )
+        .run(data.name, data.alert_threshold, id);
+    })();
   },
 
   toggleActive: (id: number, active: number) => {

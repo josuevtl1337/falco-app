@@ -78,7 +78,7 @@ export interface IFixedCost {
 export type UnitType = 'kg' | 'gr' | 'l' | 'ml' | 'unidad';
 export type FixedCostType = 'per_item' | 'per_minute' | 'global';
 
-// --- Rentabilidad de la carta ---
+// --- Menu profitability ---
 
 export type ProfitabilityStatus = "no_recipe" | "no_price" | "below_target" | "ok";
 

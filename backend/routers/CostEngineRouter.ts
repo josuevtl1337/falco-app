@@ -9,7 +9,7 @@ import ProfitabilityController from "../controllers/ProfitabilityController.ts";
 
 const CostEngineRouter = Router();
 
-// Rentabilidad de la carta (precio real vs. costo de receta)
+// Menu profitability (real price vs. recipe cost)
 CostEngineRouter.get("/cost-engine/profitability", ProfitabilityController.getProfitability);
 
 // Rutas de Proveedores
