@@ -113,4 +113,64 @@ describe("cuenta corriente de clientes", () => {
     assert.equal(fromList?.balance, 40);
     assert.equal(CustomerModel.getDetail(customerId).balance, 40);
   });
+
+  it("una comanda cargada a una cuenta con saldo a favor queda cobrada", () => {
+    pay(53);
+    CustomerModel.registerAdjustment({ customer_id: customerId, amount: -13000, reason: "Deuda personal" });
+    const orderId = Number(
+      db.prepare("INSERT INTO orders (shift, status, total_amount) VALUES ('morning', 'open', 800)").run()
+        .lastInsertRowid,
+    );
+    CustomerModel.assignOrder(orderId, customerId);
+    const order = db.prepare("SELECT status FROM orders WHERE id = ?").get(orderId) as { status: string };
+    assert.equal(order.status, "paid");
+    assert.equal(CustomerModel.getDetail(customerId).balance, -12200);
+  });
+
+  it("si el saldo a favor no alcanza, la comanda queda pendiente", () => {
+    pay(53);
+    CustomerModel.registerAdjustment({ customer_id: customerId, amount: -500, reason: "Deuda personal" });
+    const orderId = Number(
+      db.prepare("INSERT INTO orders (shift, status, total_amount) VALUES ('morning', 'open', 800)").run()
+        .lastInsertRowid,
+    );
+    CustomerModel.assignOrder(orderId, customerId);
+    const order = db.prepare("SELECT status FROM orders WHERE id = ?").get(orderId) as { status: string };
+    assert.equal(order.status, "debt");
+    assert.equal(CustomerModel.getDetail(customerId).balance, 300);
+  });
+
+  it("poner en cero con un ajuste salda la deuda sin contar como cobro", () => {
+    const { balance } = CustomerModel.getDetail(customerId);
+    CustomerModel.registerAdjustment({ customer_id: customerId, amount: -balance, reason: "Cuenta puesta en cero" });
+    const detail = CustomerModel.getDetail(customerId);
+    assert.equal(detail.balance, 0);
+    assert.equal(detail.totals.total_paid, 0);
+    assert.deepEqual(orderStatuses(), ["paid", "paid"]);
+  });
+
+  it("poner en cero un saldo a favor lo deja en cero", () => {
+    pay(53);
+    CustomerModel.registerAdjustment({ customer_id: customerId, amount: -500, reason: "Deuda personal" });
+    CustomerModel.registerAdjustment({ customer_id: customerId, amount: 500, reason: "Cuenta puesta en cero" });
+    assert.equal(CustomerModel.getDetail(customerId).balance, 0);
+  });
+
+  it("un cobro con fecha pasada cae en el mes de esa fecha", () => {
+    CustomerModel.registerPayment({
+      customer_id: customerId,
+      payment_method_id: cashId,
+      amount_paid: 53,
+      payment_date: "2026-11-15",
+    });
+    assert.equal(CustomerModel.getDetail(customerId, 11, 2026).period.paid, 53);
+    assert.equal(CustomerModel.getDetail(customerId, 12, 2026).period.paid, 0);
+  });
+
+  it("rechaza cobros con fecha inválida o futura", () => {
+    const withDate = (payment_date: string) => () =>
+      CustomerModel.registerPayment({ customer_id: customerId, payment_method_id: cashId, amount_paid: 10, payment_date });
+    assert.throws(withDate("15/11/2026"), /Fecha inválida/);
+    assert.throws(withDate("2999-01-01"), /futura/);
+  });
 });

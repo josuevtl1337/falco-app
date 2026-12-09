@@ -272,6 +272,9 @@ export const CustomerModel = {
          WHERE id = ?`
       ).run(accountMethodId, customerId, orderId);
 
+      // A customer with credit pays the order from it right away.
+      settleIfPaid(customerId);
+
       return CustomerModel.getDetail(customerId);
     })();
   },
@@ -282,8 +285,15 @@ export const CustomerModel = {
     if (Number(payment.amount_paid || 0) < 0) throw new Error("El pago no puede ser negativo");
     if (Number(payment.discount_amount || 0) < 0) throw new Error("El descuento no puede ser negativo");
 
+    const today = getLocalTimestamp().split(" ")[0];
+    const paymentDate = payment.payment_date || today;
+    // The date can be picked by the user (to log a payment made earlier): it must be real and not ahead.
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate) || Number.isNaN(Date.parse(paymentDate))) {
+      throw new Error("Fecha inválida");
+    }
+    if (paymentDate > today) throw new Error("La fecha del cobro no puede ser futura");
+
     return db.transaction(() => {
-      const paymentDate = payment.payment_date || getLocalTimestamp().split(" ")[0];
       const result = db
         .prepare(
           `INSERT INTO customer_account_payments (

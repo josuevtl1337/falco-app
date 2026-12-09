@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { formatARS } from "@/modules/commons/utils/helpers";
+import { describeBalance, todayLocal } from "./utils/balance";
 
 type AdjustmentKind = "charge" | "credit";
 
@@ -49,7 +50,8 @@ export function AccountAdjustmentDialog({
   const numericAmount = Number(amount);
   const isValid = numericAmount > 0 && reason.trim().length > 0;
   const signedAmount = kind === "charge" ? numericAmount : -numericAmount;
-  const nextBalance = balance + (Number.isFinite(signedAmount) ? signedAmount : 0);
+  const current = describeBalance(balance);
+  const next = describeBalance(balance + (Number.isFinite(signedAmount) ? signedAmount : 0));
 
   const save = async () => {
     if (!customerId || !isValid) return;
@@ -61,7 +63,7 @@ export function AccountAdjustmentDialog({
         body: JSON.stringify({
           amount: signedAmount,
           reason: reason.trim(),
-          date: new Date().toISOString().slice(0, 10),
+          date: todayLocal(),
         }),
       });
       if (!response.ok) {
@@ -84,7 +86,7 @@ export function AccountAdjustmentDialog({
         <DialogHeader>
           <DialogTitle>Ajustar saldo</DialogTitle>
           <DialogDescription>
-            {customerName} · saldo actual {formatARS(balance)}
+            {customerName} · {current.label.toLowerCase()} {formatARS(current.amount)}
           </DialogDescription>
         </DialogHeader>
 
@@ -95,14 +97,14 @@ export function AccountAdjustmentDialog({
               variant={kind === "credit" ? "default" : "outline"}
               onClick={() => setKind("credit")}
             >
-              Abono (baja la deuda)
+              A favor
             </Button>
             <Button
               type="button"
               variant={kind === "charge" ? "default" : "outline"}
               onClick={() => setKind("charge")}
             >
-              Cargo (sube la deuda)
+              Debe
             </Button>
           </div>
           <Input
@@ -116,11 +118,13 @@ export function AccountAdjustmentDialog({
           <Input
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="Motivo (obligatorio)"
+            placeholder="Motivo"
           />
           <div className="flex justify-between rounded-md bg-muted/20 p-3 text-sm">
-            <span className="text-slate-400">Saldo después del ajuste</span>
-            <span className="font-semibold text-white">{formatARS(nextBalance)}</span>
+            <span className="text-slate-400">Después del ajuste</span>
+            <span className={next.tone === "credit" ? "font-semibold text-emerald-400" : "font-semibold text-white"}>
+              {next.label} {next.tone === "settled" ? "" : formatARS(next.amount)}
+            </span>
           </div>
         </div>
 
