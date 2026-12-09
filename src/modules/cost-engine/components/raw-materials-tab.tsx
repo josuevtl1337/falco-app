@@ -27,6 +27,7 @@ import {
 } from "@tabler/icons-react";
 import { IRawMaterial, ISupplier, UnitType } from "../types";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/confirm-dialog";
 
 const API_BASE = "http://localhost:3001/api/cost-engine";
 
@@ -35,6 +36,7 @@ function formatARS(value: number): string {
 }
 
 function RawMaterialsTab() {
+  const [confirm, confirmDialog] = useConfirm();
   const [materials, setMaterials] = useState<IRawMaterial[]>([]);
   const [suppliers, setSuppliers] = useState<ISupplier[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -119,7 +121,7 @@ function RawMaterialsTab() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!window.confirm("¿Estás seguro de eliminar esta materia prima?")) return;
+    if (!(await confirm({ title: "¿Estás seguro de eliminar esta materia prima?", confirmText: "Eliminar", destructive: true }))) return;
     try {
       const response = await fetch(`${API_BASE}/raw-materials/${id}`, { method: "DELETE" });
       if (response.ok) {
@@ -149,6 +151,7 @@ function RawMaterialsTab() {
 
   return (
     <div className="space-y-4">
+      {confirmDialog}
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 flex-1">
           <div className="relative flex-1 max-w-sm">

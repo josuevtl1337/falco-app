@@ -22,6 +22,7 @@ import {
     IconReceipt,
 } from "@tabler/icons-react";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/confirm-dialog";
 
 interface ExpensesTabContentProps {
     month: number;
@@ -54,6 +55,7 @@ function getCategoryColor(category: string): string {
 }
 
 export default function ExpensesTabContent({ month, year }: ExpensesTabContentProps) {
+    const [confirm, confirmDialog] = useConfirm();
     const [showModal, setShowModal] = useState(false);
     const { expenses, addExpense, deleteExpense } = useReportExpenses(month, year);
     const { refetch: refetchReport } = useMonthlyReport(month, year);
@@ -72,7 +74,7 @@ export default function ExpensesTabContent({ month, year }: ExpensesTabContentPr
     };
 
     const handleDeleteExpense = async (id: number) => {
-        if (!window.confirm("¿Eliminar este gasto?")) return;
+        if (!(await confirm({ title: "¿Eliminar este gasto?", confirmText: "Eliminar", destructive: true }))) return;
         try {
             await deleteExpense(id);
             toast.success("Gasto eliminado");
@@ -85,6 +87,7 @@ export default function ExpensesTabContent({ month, year }: ExpensesTabContentPr
 
     return (
         <div className="space-y-4">
+            {confirmDialog}
             <ExpenseSummaryPanel summary={summary} />
 
             {/* Expenses table */}

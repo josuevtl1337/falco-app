@@ -30,6 +30,7 @@ import {
 } from "@tabler/icons-react";
 import { IRecipe, IRawMaterial, UnitType } from "../types";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/confirm-dialog";
 
 const API_BASE = "http://localhost:3001/api/cost-engine";
 
@@ -38,6 +39,7 @@ function formatARS(value: number): string {
 }
 
 function RecipesTab() {
+  const [confirm, confirmDialog] = useConfirm();
   const [recipes, setRecipes] = useState<IRecipe[]>([]);
   const [rawMaterials, setRawMaterials] = useState<IRawMaterial[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -163,7 +165,7 @@ function RecipesTab() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!window.confirm("¿Estás seguro de eliminar esta receta?")) return;
+    if (!(await confirm({ title: "¿Estás seguro de eliminar esta receta?", confirmText: "Eliminar", destructive: true }))) return;
     try {
       const response = await fetch(`${API_BASE}/recipes/${id}`, { method: "DELETE" });
       if (response.ok) {
@@ -197,6 +199,7 @@ function RecipesTab() {
 
   return (
     <div className="space-y-4">
+      {confirmDialog}
       <div className="flex items-center justify-between gap-4">
         <div className="relative flex-1 max-w-sm">
           <IconSearch size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />

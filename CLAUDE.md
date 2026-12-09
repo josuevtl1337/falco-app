@@ -93,4 +93,4 @@ For each feature:
 - `cd backend && npm run dev` — Start Express backend only (port 3001)
 - `npm run build` — Production build
 
-- Never use "confirm()" directly instead use window.confirm()
+- Never use `confirm()` or `window.confirm()`: in the Tauri desktop app on macOS it returns `false` without showing anything. Use `useConfirm()` from `@/components/confirm-dialog` (`if (!(await confirm({ title: "..." }))) return;` and render `{confirmDialog}` once in the component).

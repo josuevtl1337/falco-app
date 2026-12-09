@@ -21,10 +21,12 @@ import {
 } from "@tabler/icons-react";
 import { ISupplier } from "../types";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/confirm-dialog";
 
 const API_BASE = "http://localhost:3001/api/cost-engine";
 
 function SuppliersTab() {
+  const [confirm, confirmDialog] = useConfirm();
   const [suppliers, setSuppliers] = useState<ISupplier[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<ISupplier | null>(null);
@@ -76,7 +78,7 @@ function SuppliersTab() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!window.confirm("¿Estás seguro de eliminar este proveedor?")) return;
+    if (!(await confirm({ title: "¿Estás seguro de eliminar este proveedor?", confirmText: "Eliminar", destructive: true }))) return;
     try {
       const response = await fetch(`${API_BASE}/suppliers/${id}`, { method: "DELETE" });
       if (response.ok) {
@@ -96,6 +98,7 @@ function SuppliersTab() {
 
   return (
     <div className="space-y-4">
+      {confirmDialog}
       <div className="flex items-center justify-between gap-4">
         <div className="relative flex-1 max-w-sm">
           <IconSearch size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />

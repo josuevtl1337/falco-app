@@ -31,6 +31,7 @@ import {
 } from "@tabler/icons-react";
 import { IFixedCost, ICostProduct } from "../types";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/confirm-dialog";
 
 const API_BASE = "http://localhost:3001/api/cost-engine";
 
@@ -39,6 +40,7 @@ function formatARS(value: number): string {
 }
 
 function FixedCostsTab() {
+  const [confirm, confirmDialog] = useConfirm();
   const [fixedCosts, setFixedCosts] = useState<IFixedCost[]>([]);
   const [products, setProducts] = useState<ICostProduct[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -126,7 +128,7 @@ function FixedCostsTab() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!window.confirm("¿Estás seguro de eliminar este gasto fijo?")) return;
+    if (!(await confirm({ title: "¿Estás seguro de eliminar este gasto fijo?", confirmText: "Eliminar", destructive: true }))) return;
     try {
       const response = await fetch(`${API_BASE}/fixed-costs/${id}`, { method: "DELETE" });
       if (response.ok) {
@@ -146,6 +148,7 @@ function FixedCostsTab() {
 
   return (
     <div className="space-y-4">
+      {confirmDialog}
       <div className="flex items-center justify-end">
         <Button
           onClick={() => { resetForm(); setIsDialogOpen(true); }}
