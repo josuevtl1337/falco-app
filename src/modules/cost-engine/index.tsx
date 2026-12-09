@@ -6,13 +6,11 @@ import {
   IconReceipt,
   IconCurrencyDollar,
   IconChartPie,
-  IconCloudUpload,
 } from "@tabler/icons-react";
 import RawMaterialsTab from "./components/raw-materials-tab";
 import SuppliersTab from "./components/suppliers-tab";
 import RecipesTab from "./components/recipes-tab";
 import FixedCostsTab from "./components/fixed-costs-tab";
-import CatalogSyncPanel from "./components/catalog-sync-panel";
 import ProfitabilityTab from "./components/profitability-tab";
 
 // The old "Productos" tab (cost_products, a parallel price suggested by markup) is hidden on
@@ -52,10 +50,6 @@ function CostEnginePage() {
             <IconTruck size={16} />
             Proveedores
           </TabsTrigger>
-          <TabsTrigger value="catalog-sync" className="gap-1.5">
-            <IconCloudUpload size={16} />
-            Sync
-          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="profitability" className="mt-6">
@@ -80,10 +74,6 @@ function CostEnginePage() {
 
         <TabsContent value="suppliers" className="mt-6">
           <SuppliersTab />
-        </TabsContent>
-
-        <TabsContent value="catalog-sync" className="mt-6">
-          <CatalogSyncPanel />
         </TabsContent>
       </Tabs>
     </div>
