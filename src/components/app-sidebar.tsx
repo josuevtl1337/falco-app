@@ -48,16 +48,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         url: RoutePaths.createOrder,
         icon: IconListDetails,
       },
-      {
-        title: "Clientes",
-        url: RoutePaths.customers,
-        icon: IconUsersGroup,
-      },
-      {
-        title: "Carta",
-        url: RoutePaths.menu,
-        icon: IconChartBar,
-      },
     ],
     navSecondary: [
       {
@@ -70,6 +60,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       },
     ],
     documents: [
+      {
+        name: "Clientes",
+        url: RoutePaths.customers,
+        icon: IconUsersGroup,
+      },
+      {
+        name: "Carta",
+        url: RoutePaths.menu,
+        icon: IconChartBar,
+      },
       {
         name: "Finanzas",
         url: RoutePaths.finance,

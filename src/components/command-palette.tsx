@@ -8,6 +8,7 @@ import {
   IconReportMoney,
   IconCalculatorFilled,
   IconPackage,
+  IconUsersGroup,
   IconSearch,
 } from "@tabler/icons-react";
 import { RoutePaths } from "@/routes/paths";
@@ -37,6 +38,12 @@ const NAV_ITEMS: NavItem[] = [
     path: RoutePaths.createOrder,
     icon: IconListDetails,
     keywords: "salon hall orden pedido mesa table pos caja",
+  },
+  {
+    label: "Clientes",
+    path: RoutePaths.customers,
+    icon: IconUsersGroup,
+    keywords: "clientes customers cuenta corriente saldo deuda fiado a favor",
   },
   {
     label: "Carta",
