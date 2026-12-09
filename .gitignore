@@ -23,3 +23,7 @@ supabase/.temp/
 
 # reports
 reports/
+
+# Claude Code hook debug logs
+pre-log.json
+post-log.json
