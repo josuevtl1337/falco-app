@@ -11,8 +11,10 @@ import { toast } from "sonner";
 import BulkPriceModal from "./cmp/bulk-price-modal";
 import { useMenuData } from "@/modules/hall/hooks/useMenuData";
 import { getCategoryStyle } from "@/modules/commons/constants/category-styles";
+import { useConfirm } from "@/components/confirm-dialog";
 
 function MenuPage() {
+  const [confirm, confirmDialog] = useConfirm();
   const [query, setQuery] = useState("");
   const [currentCat, setCurrentCat] = useState("Todo");
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -55,9 +57,7 @@ function MenuPage() {
 
   const handleDeleteProduct = async (product: Product) => {
     if (
-      !window.confirm(
-        `¿Estás seguro de que quieres eliminar "${product.name}"?`
-      )
+      !(await confirm({ title: `¿Estás seguro de que quieres eliminar "${product.name}"?`, confirmText: "Eliminar", destructive: true }))
     ) {
       return;
     }
@@ -91,6 +91,7 @@ function MenuPage() {
 
   return (
     <main className="h-full bg-[var(--card-background)] rounded-2xl border border-[var(--card-border)] p-6 flex flex-col">
+      {confirmDialog}
       <div className="mx-auto w-full max-w-6xl flex-1 flex flex-col">
         {/* Header */}
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

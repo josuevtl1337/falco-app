@@ -12,6 +12,7 @@ router.get("/report/monthly-range", ReportController.getMonthlyRangeReport);
 router.get("/report/chart-data", ReportController.getChartData);
 router.get("/report/product-ranking", ReportController.getProductRanking);
 router.get("/report/expenses", ReportController.getExpenses);
+router.get("/report/expenses/summary", ReportController.getExpenseSummary);
 router.post("/report/expenses", ReportController.addExpense);
 router.delete("/report/expenses/:id", ReportController.deleteExpense);
 

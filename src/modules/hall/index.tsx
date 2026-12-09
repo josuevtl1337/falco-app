@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { formatARS } from "@/modules/commons/utils/helpers";
+import { describeBalance } from "@/modules/customers/utils/balance";
 
 export interface OrderStateData {
   id: string;
@@ -411,7 +412,14 @@ function OrdersPage() {
       }
 
       const customer = customers.find((item) => String(item.id) === selectedCustomerId);
-      toast.success(`Comanda asignada a ${customer?.name ?? "cuenta corriente"}`);
+      const { detail } = (await res.json().catch(() => ({}))) as { detail?: { balance: number } };
+      const after = describeBalance(Number(detail?.balance ?? 0));
+      toast.success(
+        detail && after.tone !== "debt"
+          ? `Comanda cobrada con saldo a favor de ${customer?.name ?? "el cliente"}` +
+              (after.tone === "credit" ? ` (le quedan ${formatARS(after.amount)})` : "")
+          : `Comanda asignada a ${customer?.name ?? "cuenta corriente"}`,
+      );
       setAccountDialogOpen(false);
       setPendingClose(true);
       await getAllOrders();
@@ -684,7 +692,7 @@ function OrdersPage() {
                 <SelectGroup>
                   {customers.map((customer) => (
                     <SelectItem key={customer.id} value={String(customer.id)}>
-                      {customer.name} · saldo {formatARS(customer.balance || 0)}
+                      {customer.name} · {balanceLabel(Number(customer.balance || 0))}
                     </SelectItem>
                   ))}
                 </SelectGroup>
@@ -726,3 +734,8 @@ function OrdersPage() {
 }
 
 export default OrdersPage;
+
+function balanceLabel(balance: number): string {
+  const view = describeBalance(balance);
+  return view.tone === "settled" ? "al día" : `${view.label.toLowerCase()} ${formatARS(view.amount)}`;
+}

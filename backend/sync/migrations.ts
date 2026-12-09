@@ -115,6 +115,26 @@ function refreshSyncTriggers(db: Db): void {
   }
 }
 
+/**
+ * Records a schema version whose only sync effect is reinstalling the triggers, so the
+ * outbox payload includes columns added to replicated tables after they were installed.
+ */
+export function runTriggerRefreshMigration(
+  db: Db,
+  version: number,
+  name: string,
+): void {
+  if (db.prepare("SELECT 1 FROM schema_migrations WHERE version=?").get(version))
+    return;
+  db.transaction(() => {
+    refreshSyncTriggers(db);
+    db.prepare("INSERT INTO schema_migrations(version,name) VALUES(?,?)").run(
+      version,
+      name,
+    );
+  })();
+}
+
 export function initializeSyncDatabase(db: Db): void {
   const hasMigrationTable = Boolean(
     db
@@ -194,6 +214,10 @@ export function initializeSyncDatabase(db: Db): void {
         "harden_idempotent_backfill",
       );
     })();
+
+  runTriggerRefreshMigration(db, 7, "customer_account_adjustments");
+  runTriggerRefreshMigration(db, 8, "stock_products_soft_delete");
+  runTriggerRefreshMigration(db, 9, "report_expenses_supplier");
 
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_outbox_entity_version
     ON sync_outbox(entity_type,entity_public_id,source_version,operation)`);

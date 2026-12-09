@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { initializeSyncDatabase } from "./sync/migrations.ts";
 
-const db: any = new Database("app.db");
+const db: any = new Database(process.env.FALCO_DB_PATH || "app.db");
 
 // Tabla de cafés (usada por calibraciones)
 db.prepare(
@@ -249,6 +249,22 @@ db.prepare(`
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
   )
 `).run();
+
+// Migration: manual account adjustments live in customer_account_payments (amount_paid = 0)
+// because the cloud only accepts a fixed list of replicated tables.
+try {
+  const accountPaymentCols = db
+    .prepare("PRAGMA table_info(customer_account_payments)")
+    .all() as Array<{ name: string }>;
+  if (!accountPaymentCols.some((col) => col.name === "adjustment_amount")) {
+    db.prepare(
+      "ALTER TABLE customer_account_payments ADD COLUMN adjustment_amount REAL NOT NULL DEFAULT 0",
+    ).run();
+    console.log("Added 'adjustment_amount' column to customer_account_payments table");
+  }
+} catch (error) {
+  console.log("Migration note (customer_account_payments.adjustment_amount):", error);
+}
 
 db.prepare(`CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id)`).run();
 db.prepare(`CREATE INDEX IF NOT EXISTS idx_customer_account_payments_customer ON customer_account_payments(customer_id)`).run();
@@ -604,6 +620,19 @@ db.prepare(
 db.prepare(
   `CREATE INDEX IF NOT EXISTS idx_stock_menu_map_product ON stock_menu_item_map(stock_product_id)`,
 ).run();
+
+// Migration: soft delete for stock products (movements reference them and sync replicates them)
+try {
+  const stockProductCols = db
+    .prepare("PRAGMA table_info(stock_products)")
+    .all() as Array<{ name: string }>;
+  if (!stockProductCols.some((col) => col.name === "deleted_at")) {
+    db.prepare("ALTER TABLE stock_products ADD COLUMN deleted_at TEXT").run();
+    console.log("Added 'deleted_at' column to stock_products table");
+  }
+} catch (error) {
+  console.log("Migration note (stock_products.deleted_at):", error);
+}
 db.prepare(
   `CREATE INDEX IF NOT EXISTS idx_stock_menu_map_item ON stock_menu_item_map(menu_item_id)`,
 ).run();
@@ -918,6 +947,25 @@ try {
   console.log("Migration note (report_expenses categories):", error);
 }
 
+// Migration: expenses can point to the supplier they were paid to.
+// Runs after the categories rebuild above so the column is never dropped by it.
+try {
+  const expenseCols = db
+    .prepare("PRAGMA table_info(report_expenses)")
+    .all() as Array<{ name: string }>;
+  if (!expenseCols.some((col) => col.name === "supplier_id")) {
+    db.prepare(
+      "ALTER TABLE report_expenses ADD COLUMN supplier_id INTEGER REFERENCES suppliers(id)",
+    ).run();
+    console.log("Added 'supplier_id' column to report_expenses table");
+  }
+  db.prepare(
+    `CREATE INDEX IF NOT EXISTS idx_report_expenses_supplier ON report_expenses(supplier_id)`,
+  ).run();
+} catch (error) {
+  console.log("Migration note (report_expenses.supplier_id):", error);
+}
+
 // Seed default services
 db.prepare(
   `
@@ -931,16 +979,27 @@ db.prepare(
 ).run();
 
 
-// Legacy cleanup: hide the old ghost service "API" if it has no real amount/history.
-db.prepare(
-  `UPDATE services
-   SET active = 0, updated_at = CURRENT_TIMESTAMP
-   WHERE name = 'API'
-     AND monthly_amount = 0
-     AND NOT EXISTS (
-       SELECT 1 FROM service_payments sp WHERE sp.service_id = services.id
-     )`,
-).run();
+/**
+ * Legacy cleanup: hide the old ghost service "API" if it has no real amount/history.
+ * Only touches it while still active: every UPDATE fires the sync trigger, so without the
+ * `active = 1` guard each backend start queued an identical upsert in sync_outbox.
+ */
+export function hideGhostApiService(database: typeof db): void {
+  database
+    .prepare(
+      `UPDATE services
+       SET active = 0, updated_at = CURRENT_TIMESTAMP
+       WHERE name = 'API'
+         AND active = 1
+         AND monthly_amount = 0
+         AND NOT EXISTS (
+           SELECT 1 FROM service_payments sp WHERE sp.service_id = services.id
+         )`,
+    )
+    .run();
+}
+
+hideGhostApiService(db);
 
 // Sync infrastructure is initialized after all legacy tables exist. Its migrations are
 // additive and never make connectivity a requirement for local operations.

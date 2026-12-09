@@ -10,6 +10,7 @@ import ServiceSummaryCards from "./service-summary-cards";
 import InstallmentList from "./installment-list";
 import AddInstallmentModal from "./add-installment-modal";
 import RegisterInstallmentPaymentModal from "./register-installment-payment-modal";
+import { useConfirm } from "@/components/confirm-dialog";
 
 interface InstallmentsTabContentProps {
     month: number;
@@ -22,6 +23,7 @@ export default function InstallmentsTabContent({
     year,
     onReportRefresh,
 }: InstallmentsTabContentProps) {
+    const [confirm, confirmDialog] = useConfirm();
     const {
         installments,
         loading: paymentsLoading,
@@ -90,7 +92,7 @@ export default function InstallmentsTabContent({
     };
 
     const handleDeleteInstallment = async (installment: InstallmentWithStatus) => {
-        if (!window.confirm(`Eliminar el gasto en cuotas "${installment.name}"?`)) return;
+        if (!(await confirm({ title: `Eliminar el gasto en cuotas "${installment.name}"?`, confirmText: "Eliminar", destructive: true }))) return;
         try {
             await deleteInstallment(installment.id);
             toast.success("Cuota eliminada");
@@ -118,7 +120,7 @@ export default function InstallmentsTabContent({
     };
 
     const handleDeletePayment = async (paymentId: number) => {
-        if (!window.confirm("Anular este pago de cuota?")) return;
+        if (!(await confirm({ title: "Anular este pago de cuota?", confirmText: "Anular", destructive: true }))) return;
         try {
             await deletePayment(paymentId);
             toast.success("Pago de cuota anulado");
@@ -130,6 +132,7 @@ export default function InstallmentsTabContent({
 
     return (
         <div className="space-y-6">
+            {confirmDialog}
             <ServiceSummaryCards
                 summary={summary}
                 loading={summaryLoading}

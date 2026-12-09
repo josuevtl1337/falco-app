@@ -1,4 +1,9 @@
 import db, { getLocalTimestamp } from "../db.ts";
+import {
+  buildExpenseSummary,
+  type ExpenseRow,
+  type ExpenseSummary,
+} from "../services/ExpenseSummaryService.ts";
 
 class ReportModel {
   // =========================================
@@ -381,20 +386,53 @@ class ReportModel {
     category: string;
     description?: string;
     date: string;
+    supplier_id?: number | null;
   }): any {
+    const supplierId = expense.supplier_id ? Number(expense.supplier_id) : null;
+    if (supplierId !== null) {
+      const supplier = db
+        .prepare(`SELECT id FROM suppliers WHERE id = ? AND active = 1`)
+        .get(supplierId);
+      if (!supplier) throw new Error("Proveedor no encontrado o inactivo");
+    }
     const created_at = getLocalTimestamp();
     return db
       .prepare(
-        `INSERT INTO report_expenses (amount, category, description, date, created_at)
-         VALUES (?, ?, ?, ?, ?)`
+        `INSERT INTO report_expenses (amount, category, description, date, created_at, supplier_id)
+         VALUES (?, ?, ?, ?, ?, ?)`
       )
       .run(
         expense.amount,
         expense.category,
         expense.description || "",
         expense.date,
-        created_at
+        created_at,
+        supplierId
       );
+  }
+
+  /**
+   * Rows used to build the monthly "where did the money go" summary.
+   */
+  public static getExpenseRowsForMonth(month: number, year: number): ExpenseRow[] {
+    const datePattern = `${year}-${String(month).padStart(2, "0")}%`;
+    return db
+      .prepare(
+        `SELECT re.amount, re.category, re.supplier_id, s.name AS supplier_name
+         FROM report_expenses re
+         LEFT JOIN suppliers s ON s.id = re.supplier_id
+         WHERE re.date LIKE ?`
+      )
+      .all(datePattern) as ExpenseRow[];
+  }
+
+  public static getExpenseSummary(month: number, year: number): ExpenseSummary {
+    const previousMonth = month === 1 ? 12 : month - 1;
+    const previousYear = month === 1 ? year - 1 : year;
+    return buildExpenseSummary(
+      ReportModel.getExpenseRowsForMonth(month, year),
+      ReportModel.getExpenseRowsForMonth(previousMonth, previousYear)
+    );
   }
 
   /**
@@ -412,9 +450,11 @@ class ReportModel {
     const datePattern = `${year}-${monthStr}%`;
     return db
       .prepare(
-        `SELECT * FROM report_expenses 
-         WHERE date LIKE ?
-         ORDER BY date DESC`
+        `SELECT re.*, s.name AS supplier_name
+         FROM report_expenses re
+         LEFT JOIN suppliers s ON s.id = re.supplier_id
+         WHERE re.date LIKE ?
+         ORDER BY re.date DESC`
       )
       .all(datePattern) as any[];
   }

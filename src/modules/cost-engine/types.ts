@@ -77,3 +77,41 @@ export interface IFixedCost {
 
 export type UnitType = 'kg' | 'gr' | 'l' | 'ml' | 'unidad';
 export type FixedCostType = 'per_item' | 'per_minute' | 'global';
+
+// --- Menu profitability ---
+
+export type ProfitabilityStatus = "no_recipe" | "no_price" | "below_target" | "ok";
+
+export interface IProfitabilityRow {
+  menu_item_id: number;
+  name: string;
+  category: string | null;
+  price: number;
+  recipe_id: number | null;
+  recipe_name: string | null;
+  ingredients: Array<{ name: string; quantity: number; unit: UnitType; cost: number; share: number }>;
+  recipe_cost: number;
+  fixed_cost: number;
+  total_cost: number;
+  profit: number;
+  /** Margin on price, 0–1 (null without recipe or price). */
+  margin: number | null;
+  units_sold: number;
+  profit_total: number;
+  target_price: number | null;
+  status: ProfitabilityStatus;
+}
+
+export interface IProfitabilityResponse {
+  month: number;
+  year: number;
+  target: number;
+  rows: IProfitabilityRow[];
+  summary: {
+    weighted_margin: number | null;
+    profit_total: number;
+    below_target: number;
+    no_recipe: number;
+    items: number;
+  };
+}

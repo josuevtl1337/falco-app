@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   IconBrandWhatsapp,
+  IconCircleDashed,
+  IconAdjustmentsDollar,
   IconPlus,
   IconReceipt2,
   IconSearch,
@@ -25,6 +27,10 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import MonthSelector from "@/modules/finance/components/month-selector";
 import PaymentSection, { PaymentSummary } from "@/modules/hall/cmp/checkout/payment-section";
 import { formatARS } from "@/modules/commons/utils/helpers";
+import AccountAdjustmentDialog from "./account-adjustment-dialog";
+import { useConfirm } from "@/components/confirm-dialog";
+import { describeBalance, splitBalances, type BalanceTone } from "./utils/balance";
+import { todayLocal } from "@/modules/commons/utils/date";
 
 interface Customer {
   id: number;
@@ -35,6 +41,7 @@ interface Customer {
   total_charged: number;
   total_paid: number;
   total_discount: number;
+  total_adjustments: number;
   order_count: number;
   last_order_at: string | null;
 }
@@ -61,8 +68,9 @@ interface AccountPayment {
   amount_paid: number;
   discount_amount: number;
   discount_percentage: number;
+  adjustment_amount: number;
   payment_date: string;
-  payment_method_name: string;
+  payment_method_name: string | null;
   notes: string;
 }
 
@@ -74,6 +82,7 @@ interface AccountDetail {
     charged: number;
     paid: number;
     discount: number;
+    adjustments: number;
     balance: number;
   };
   balance: number;
@@ -93,31 +102,48 @@ function CustomersPage() {
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
   const [detail, setDetail] = useState<AccountDetail | null>(null);
   const [search, setSearch] = useState("");
+  // Customers with no balance are hidden by default: the list is for who owes or has credit.
+  const [showSettled, setShowSettled] = useState(false);
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
   const [loading, setLoading] = useState(true);
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [paymentData, setPaymentData] = useState<PaymentSummary | null>(null);
+  // null = follow the amount due (balance minus the chosen discount)
+  const [amountInput, setAmountInput] = useState<string | null>(null);
+  const [paymentDate, setPaymentDate] = useState(todayLocal());
+  const [confirm, confirmDialog] = useConfirm();
+  const [adjustmentDialogOpen, setAdjustmentDialogOpen] = useState(false);
   const [customerForm, setCustomerForm] = useState({ name: "", phone: "", notes: "" });
+
+  const settledCount = useMemo(
+    () => customers.filter((customer) => describeBalance(Number(customer.balance || 0)).tone === "settled").length,
+    [customers],
+  );
 
   const filteredCustomers = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return customers;
+    // Searching looks through everyone, so a settled customer can still be found.
+    if (!query) {
+      return showSettled
+        ? customers
+        : customers.filter((customer) => describeBalance(Number(customer.balance || 0)).tone !== "settled");
+    }
     return customers.filter((customer) =>
       [customer.name, customer.phone, customer.notes]
         .filter(Boolean)
         .some((value) => value.toLowerCase().includes(query)),
     );
-  }, [customers, search]);
+  }, [customers, search, showSettled]);
 
   const selectedCustomer = useMemo(
     () => customers.find((customer) => customer.id === selectedCustomerId) ?? null,
     [customers, selectedCustomerId],
   );
 
-  const totalBalance = useMemo(
-    () => customers.reduce((acc, customer) => acc + Number(customer.balance || 0), 0),
+  const totals = useMemo(
+    () => splitBalances(customers.map((customer) => Number(customer.balance || 0))),
     [customers],
   );
 
@@ -179,10 +205,59 @@ function CustomersPage() {
     }
   };
 
-  const registerPayment = async () => {
-    if (!selectedCustomerId || !paymentData?.paymentMethod || !detail) return;
+  const currentBalance = describeBalance(detail?.balance ?? 0);
+  const accountBalance = Math.max(0, detail?.balance ?? 0);
+  // The discount is only what the user explicitly picked; a partial payment is never a discount.
+  const discountAmount = Math.round(
+    (accountBalance * Number(paymentData?.discount_percentage || 0)) / 100,
+  );
+  const amountDue = Math.max(0, accountBalance - discountAmount);
+  const amountToPay = amountInput === null ? amountDue : Number(amountInput || 0);
+  const remainingAfterPayment = accountBalance - discountAmount - amountToPay;
+  const canRegisterPayment =
+    Boolean(paymentData?.paymentMethod) &&
+    Number.isFinite(amountToPay) &&
+    amountToPay >= 0 &&
+    (amountToPay > 0 || discountAmount > 0) &&
+    Boolean(paymentDate) &&
+    paymentDate <= todayLocal();
 
-    const discountAmount = Math.max(0, detail.balance - paymentData.total_amount);
+  const openPaymentDialog = () => {
+    setAmountInput(null);
+    setPaymentDate(todayLocal());
+    setPaymentDialogOpen(true);
+  };
+
+  /** Leaves the account at zero with an adjustment: for when they paid us (or we paid them) and nobody logged it. */
+  const resetAccount = async () => {
+    if (!selectedCustomerId || !detail) return;
+    const view = describeBalance(detail.balance);
+    if (view.tone === "settled") return;
+    const ok = await confirm({
+      title: `¿Poner en cero la cuenta de ${detail.customer.name}?`,
+      description: `${view.label} ${formatARS(view.amount)}. Queda como ajuste: no se registra como cobro.`,
+      confirmText: "Poner en cero",
+    });
+    if (!ok) return;
+    try {
+      const response = await fetch(`${API_URL}/customers/${selectedCustomerId}/adjustments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: -detail.balance, reason: "Cuenta puesta en cero", date: todayLocal() }),
+      });
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || "No se pudo poner en cero la cuenta");
+      }
+      toast.success(`Cuenta de ${detail.customer.name} en cero`);
+      await refresh();
+    } catch (err: any) {
+      toast.error(err.message || "No se pudo poner en cero la cuenta");
+    }
+  };
+
+  const registerPayment = async () => {
+    if (!selectedCustomerId || !paymentData?.paymentMethod || !detail || !canRegisterPayment) return;
 
     try {
       const response = await fetch(`${API_URL}/customers/${selectedCustomerId}/payments`, {
@@ -190,19 +265,24 @@ function CustomersPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           payment_method_id: Number(paymentData.paymentMethod.id),
-          amount_paid: paymentData.total_amount,
+          amount_paid: amountToPay,
           discount_amount: discountAmount,
           discount_percentage: paymentData.discount_percentage,
-          payment_date: new Date().toISOString().slice(0, 10),
+          payment_date: paymentDate,
         }),
       });
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         throw new Error(errorData.error || "No se pudo registrar el pago");
       }
-      toast.success("Pago registrado");
+      toast.success(
+        remainingAfterPayment > 0.01
+          ? `Pago registrado · queda debiendo ${formatARS(remainingAfterPayment)}`
+          : "Pago registrado · cuenta saldada",
+      );
       setPaymentDialogOpen(false);
       setPaymentData(null);
+      setAmountInput(null);
       await refresh();
     } catch (err: any) {
       toast.error(err.message || "No se pudo registrar el pago");
@@ -222,7 +302,9 @@ function CustomersPage() {
       "",
       `Subtotal: ${formatARS(subtotal)}`,
       ...(discountPercentage > 0 ? [`Descuento: ${discountPercentage}%`] : []),
-      `Total a pagar: ${formatARS(detail.balance)}`,
+      detail.balance < -0.01
+        ? `Saldo a favor: ${formatARS(-detail.balance)}`
+        : `Total a pagar: ${formatARS(Math.max(0, detail.balance))}`,
     ];
     return lines.join("\n");
   }, [detail]);
@@ -258,13 +340,21 @@ function CustomersPage() {
         </div>
       </div>
 
-      <div className="mb-4 grid gap-3 md:grid-cols-3">
+      <div className="mb-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <Card className="rounded-lg border-[var(--card-border)] bg-[var(--card-background)]">
           <CardHeader className="pb-1">
-            <CardTitle className="text-sm text-slate-400">Saldo total</CardTitle>
+            <CardTitle className="text-sm text-slate-400">Deben</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-white">{formatARS(totalBalance)}</div>
+            <div className="text-2xl font-bold text-white">{formatARS(totals.owed)}</div>
+          </CardContent>
+        </Card>
+        <Card className="rounded-lg border-[var(--card-border)] bg-[var(--card-background)]">
+          <CardHeader className="pb-1">
+            <CardTitle className="text-sm text-slate-400">A favor</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-emerald-400">{formatARS(totals.credit)}</div>
           </CardContent>
         </Card>
         <Card className="rounded-lg border-[var(--card-border)] bg-[var(--card-background)]">
@@ -299,13 +389,28 @@ function CustomersPage() {
                 className="pl-9"
               />
             </div>
+            {settledCount > 0 && !search.trim() && (
+              <button
+                type="button"
+                onClick={() => setShowSettled((value) => !value)}
+                className="mt-2 self-start text-xs text-slate-400 underline-offset-2 hover:text-slate-200 hover:underline"
+              >
+                {showSettled ? "Ocultar los que están al día" : `Mostrar los que están al día (${settledCount})`}
+              </button>
+            )}
           </CardHeader>
           <CardContent className="min-h-0 px-2">
             <ScrollArea className="h-full">
               <div className="flex flex-col gap-2 px-2">
                 {loading && <div className="p-3 text-sm text-slate-400">Cargando clientes...</div>}
                 {!loading && filteredCustomers.length === 0 && (
-                  <div className="p-3 text-sm text-slate-400">No hay clientes todavía.</div>
+                  <div className="p-3 text-sm text-slate-400">
+                    {customers.length === 0
+                      ? "No hay clientes todavía."
+                      : search.trim()
+                        ? "Ningún cliente coincide con la búsqueda."
+                        : "Todos los clientes están al día."}
+                  </div>
                 )}
                 {filteredCustomers.map((customer) => (
                   <button
@@ -324,9 +429,7 @@ function CustomersPage() {
                           {customer.order_count || 0} consumos
                         </div>
                       </div>
-                      <Badge variant={customer.balance > 0 ? "default" : "secondary"}>
-                        {formatARS(customer.balance || 0)}
-                      </Badge>
+                      <BalanceBadge balance={Number(customer.balance || 0)} />
                     </div>
                   </button>
                 ))}
@@ -356,7 +459,17 @@ function CustomersPage() {
                       <IconBrandWhatsapp data-icon="inline-start" />
                       Copiar para WhatsApp
                     </Button>
-                    <Button onClick={() => setPaymentDialogOpen(true)} disabled={detail.balance <= 0}>
+                    <Button variant="outline" onClick={() => setAdjustmentDialogOpen(true)}>
+                      <IconAdjustmentsDollar data-icon="inline-start" />
+                      Ajustar saldo
+                    </Button>
+                    {currentBalance.tone !== "settled" && (
+                      <Button variant="outline" onClick={resetAccount}>
+                        <IconCircleDashed data-icon="inline-start" />
+                        Poner en cero
+                      </Button>
+                    )}
+                    <Button onClick={openPaymentDialog} disabled={detail.balance <= 0}>
                       <IconReceipt2 data-icon="inline-start" />
                       Cobrar cuenta
                     </Button>
@@ -417,8 +530,10 @@ function CustomersPage() {
                 <div className="flex flex-col gap-3">
                   <div className="rounded-lg border border-[var(--card-border)] bg-background/30 p-4">
                     <div className="text-xs uppercase tracking-wide text-slate-500">Saldo actual</div>
-                    <div className="mt-1 text-3xl font-bold text-white">
-                      {formatARS(detail.balance)}
+                    <div className={`mt-1 text-3xl font-bold ${TONE_TEXT[currentBalance.tone]}`}>
+                      {currentBalance.tone === "settled"
+                        ? "Al día"
+                        : `${currentBalance.label} ${formatARS(currentBalance.amount)}`}
                     </div>
                   </div>
                   <div className="rounded-lg border border-[var(--card-border)] bg-background/30 p-4">
@@ -426,15 +541,36 @@ function CustomersPage() {
                     <AccountLine label="Consumos" value={detail.period.charged} />
                     <AccountLine label="Pagos" value={detail.period.paid} />
                     <AccountLine label="Descuentos" value={detail.period.discount} />
+                    {detail.period.adjustments !== 0 && (
+                      <AccountLine label="Ajustes" value={detail.period.adjustments} />
+                    )}
                     <AccountLine label="Saldo periodo" value={detail.period.balance} strong />
                   </div>
                   <div className="rounded-lg border border-[var(--card-border)] bg-background/30 p-4">
-                    <div className="mb-3 text-sm font-semibold text-slate-300">Pagos</div>
+                    <div className="mb-3 text-sm font-semibold text-slate-300">Pagos y ajustes</div>
                     <div className="flex flex-col gap-2">
                       {detail.payments.length === 0 && (
                         <div className="text-sm text-slate-500">Sin pagos en este periodo.</div>
                       )}
-                      {detail.payments.map((payment) => (
+                      {detail.payments.map((payment) =>
+                        Number(payment.adjustment_amount) !== 0 ? (
+                          <div key={payment.id} className="rounded-md bg-muted/20 p-2 text-sm">
+                            <div className="flex justify-between gap-2">
+                              <span className="text-slate-300">Ajuste</span>
+                              <span
+                                className={`font-semibold ${
+                                  payment.adjustment_amount > 0 ? "text-amber-400" : "text-green-400"
+                                }`}
+                              >
+                                {payment.adjustment_amount > 0 ? "+" : "−"}
+                                {formatARS(Math.abs(payment.adjustment_amount))}
+                              </span>
+                            </div>
+                            <div className="mt-1 text-xs text-slate-400">
+                              {formatDate(payment.payment_date)} · {payment.notes}
+                            </div>
+                          </div>
+                        ) : (
                         <div key={payment.id} className="rounded-md bg-muted/20 p-2 text-sm">
                           <div className="flex justify-between gap-2">
                             <span className="text-slate-300">{payment.payment_method_name}</span>
@@ -448,7 +584,8 @@ function CustomersPage() {
                             </div>
                           )}
                         </div>
-                      ))}
+                        ),
+                      )}
                     </div>
                   </div>
                 </div>
@@ -504,17 +641,71 @@ function CustomersPage() {
               {selectedCustomer?.name} · saldo {formatARS(detail?.balance ?? 0)}
             </DialogDescription>
           </DialogHeader>
-          <PaymentSection subtotal={Math.max(0, detail?.balance ?? 0)} onChange={setPaymentData} />
+          <PaymentSection subtotal={accountBalance} onChange={setPaymentData} />
+          <div className="rounded-lg border border-[var(--card-border)] bg-background/30 p-4">
+            <label className="mb-2 block text-sm font-semibold text-slate-300" htmlFor="payment-date">
+              Fecha del cobro
+            </label>
+            <Input
+              id="payment-date"
+              type="date"
+              className="mb-4"
+              max={todayLocal()}
+              value={paymentDate}
+              onChange={(event) => setPaymentDate(event.target.value)}
+            />
+            <label className="mb-2 block text-sm font-semibold text-slate-300" htmlFor="amount-to-pay">
+              Monto que paga
+            </label>
+            <div className="flex items-center gap-2">
+              <Input
+                id="amount-to-pay"
+                type="number"
+                min={0}
+                step={1}
+                value={amountInput ?? String(amountDue)}
+                onChange={(event) => setAmountInput(event.target.value)}
+              />
+              {amountInput !== null && (
+                <Button type="button" variant="outline" onClick={() => setAmountInput(null)}>
+                  Total
+                </Button>
+              )}
+            </div>
+            <div className="mt-3 flex justify-between text-sm">
+              <span className="text-slate-400">
+                {remainingAfterPayment < -0.01 ? "Queda a favor" : "Queda debiendo"}
+              </span>
+              <span
+                className={`font-semibold ${
+                  remainingAfterPayment > 0.01 ? "text-amber-400" : "text-white"
+                }`}
+              >
+                {formatARS(Math.abs(remainingAfterPayment))}
+              </span>
+            </div>
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPaymentDialogOpen(false)}>
               Cancelar
             </Button>
-            <Button onClick={registerPayment} disabled={!paymentData?.paymentMethod}>
+            <Button onClick={registerPayment} disabled={!canRegisterPayment}>
               Registrar pago
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {confirmDialog}
+      <AccountAdjustmentDialog
+        open={adjustmentDialogOpen}
+        onOpenChange={setAdjustmentDialogOpen}
+        apiUrl={API_URL}
+        customerId={selectedCustomerId}
+        customerName={selectedCustomer?.name}
+        balance={detail?.balance ?? 0}
+        onSaved={refresh}
+      />
     </main>
   );
 }
@@ -537,3 +728,28 @@ function AccountLine({
 }
 
 export default CustomersPage;
+
+const TONE_TEXT: Record<BalanceTone, string> = {
+  debt: "text-white",
+  credit: "text-emerald-400",
+  settled: "text-slate-300",
+};
+
+function BalanceBadge({ balance }: { balance: number }) {
+  const view = describeBalance(balance);
+  if (view.tone === "credit") {
+    return (
+      <Badge variant="outline" className="border-emerald-500/40 text-emerald-400">
+        A favor {formatARS(view.amount)}
+      </Badge>
+    );
+  }
+  if (view.tone === "debt") {
+    return (
+      <Badge variant="outline" className="border-amber-500/40 text-amber-400">
+        Debe {formatARS(view.amount)}
+      </Badge>
+    );
+  }
+  return <Badge variant="secondary">Al día</Badge>;
+}

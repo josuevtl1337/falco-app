@@ -5,10 +5,10 @@ import {
   IconDashboard,
   IconListDetails,
   IconChartBar,
-  IconFlask,
   IconReportMoney,
   IconCalculatorFilled,
   IconPackage,
+  IconUsersGroup,
   IconSearch,
 } from "@tabler/icons-react";
 import { RoutePaths } from "@/routes/paths";
@@ -40,16 +40,16 @@ const NAV_ITEMS: NavItem[] = [
     keywords: "salon hall orden pedido mesa table pos caja",
   },
   {
+    label: "Clientes",
+    path: RoutePaths.customers,
+    icon: IconUsersGroup,
+    keywords: "clientes customers cuenta corriente saldo deuda fiado a favor",
+  },
+  {
     label: "Carta",
     path: RoutePaths.menu,
     icon: IconChartBar,
     keywords: "menu carta productos items precios",
-  },
-  {
-    label: "Calibración",
-    path: RoutePaths.calibration,
-    icon: IconFlask,
-    keywords: "calibracion cafe coffee espresso",
   },
   {
     label: "Finanzas",

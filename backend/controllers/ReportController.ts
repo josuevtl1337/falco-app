@@ -236,15 +236,37 @@ class ReportController {
    */
   public async addExpense(req: Request, res: Response): Promise<void> {
     try {
-      const { amount, category, description, date } = req.body;
+      const { amount, category, description, date, supplier_id } = req.body;
       if (!amount || !category || !date) {
         res.status(400).json({ error: "amount, category and date are required" });
         return;
       }
-      const result = ReportModel.addExpense({ amount, category, description, date });
+      const result = ReportModel.addExpense({ amount, category, description, date, supplier_id });
       res.status(201).json({ success: true, id: result.lastInsertRowid });
     } catch (error: any) {
+      if (error?.message === "Proveedor no encontrado o inactivo") {
+        res.status(400).json({ error: error.message });
+        return;
+      }
       console.error("ReportController.addExpense error:", error);
+      res.status(500).json({ success: false, message: error?.message || "Internal server error" });
+    }
+  }
+
+  /**
+   * GET /api/report/expenses/summary?month=11&year=2026
+   */
+  public async getExpenseSummary(req: Request, res: Response): Promise<void> {
+    try {
+      const month = parseInt(req.query.month as string) || new Date().getMonth() + 1;
+      const year = parseInt(req.query.year as string) || new Date().getFullYear();
+      if (month < 1 || month > 12) {
+        res.status(400).json({ error: "Mes inválido" });
+        return;
+      }
+      res.status(200).json(ReportModel.getExpenseSummary(month, year));
+    } catch (error: any) {
+      console.error("ReportController.getExpenseSummary error:", error);
       res.status(500).json({ success: false, message: error?.message || "Internal server error" });
     }
   }

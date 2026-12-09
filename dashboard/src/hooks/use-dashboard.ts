@@ -223,6 +223,23 @@ function mapMenuItem(record: SyncedRecord): Product {
     active: Number(row.is_active ?? 1) === 1,
   };
 }
+// Read from synced_records (not the dashboard_stock view) because a soft-deleted product only
+// carries deleted_at inside its payload; the view's deleted_at is for hard deletes.
+function mapStock(records: SyncedRecord[]): Stock[] {
+  return records
+    .filter((record) => !record.data.deleted_at)
+    .map((record) => {
+      const row = record.data;
+      return {
+        id: record.id,
+        name: String(row.name ?? "Sin nombre"),
+        current_stock: numberValue(row.current_stock),
+        alert_threshold: numberValue(row.alert_threshold),
+        active: Number(row.active ?? 1) === 1,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
 function mapService(record: SyncedRecord): Service {
   const row = record.data;
   return {
@@ -296,7 +313,7 @@ export function useDashboard() {
       fetchSyncedRecords("orders", false),
       fetchSyncedRecords("order_items", false),
       fetchAllRows<Expense>("dashboard_expenses", "expense_date", false),
-      fetchAllRows<Stock>("dashboard_stock", "name"),
+      fetchSyncedRecords("stock_products"),
       fetchSyncedRecords("menu_items"),
       fetchSyncedRecords("services"),
       fetchSyncedRecords("service_payments", false),
@@ -323,7 +340,7 @@ export function useDashboard() {
         orders: queries[0].data.map(mapOrder),
         orderItems: queries[1].data.map(mapOrderItem),
         expenses: queries[2].data,
-        stock: queries[3].data,
+        stock: mapStock(queries[3].data),
         products: queries[4].data.map(mapMenuItem),
         services: queries[5].data.map(mapService),
         servicePayments: queries[6].data.map(mapServicePayment),
